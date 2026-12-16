@@ -11,7 +11,9 @@ dashboard formula.
 
 Strongest to weakest: randomized/phased rollout, matched control, difference-in-differences,
 interrupted time series, historical baseline, modeled baseline, expert estimate, assertion.
-A weak method can guide discovery but cannot produce a green claim.
+A weak method can guide discovery but cannot produce a green claim. Below an observed historical
+baseline (assertion, expert estimate, modeled baseline) there is no observed comparison, so the
+claim's applied confidence is `unverified` and its confidence-adjusted value is 0.
 
 ## Value layers
 

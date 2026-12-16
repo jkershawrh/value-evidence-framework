@@ -45,10 +45,23 @@ Schema conformance is not enough to be counted. `vef score` applies the boundary
   reported separately and never added to the totals.
 - **Excluded:** `expired` or `rejected`. Always red, and left out of every total.
 
-A claim cannot be more confident than its sources. Each structured source lends its own
+A claim cannot be more confident than its counterfactual or its sources. Below an observed
+historical baseline, applied confidence is `unverified`, so the claim adds no
+confidence-adjusted value. Each structured source lends its own
 confidence once accepted, at most `low` while it is a candidate or reviewed, and nothing
 when rejected or expired; the claim's applied confidence is the lower of its stated
 confidence and the best its sources lend. Scorecards show both.
+
+Across a portfolio:
+
+- Claim IDs must be unique.
+- Outcome IDs are compared after normalization (case, spacing, `-` and `_` ignored), and the
+  product shares for one outcome cannot exceed 100%. Expired and rejected claims are left out
+  of this check, so a superseded claim does not block its replacement. Keep outcome IDs stable
+  across runs; put run identity in `measurement`.
+- Claims in different currencies or claim periods are never added together. When counted
+  claims are mixed, the headline totals are `null` and `totals_by_group` totals each currency
+  and period separately.
 
 An `industry_benchmark` source additionally records its URL, table or section,
 geography, effective date, retrieval timestamp, unit, transformation,

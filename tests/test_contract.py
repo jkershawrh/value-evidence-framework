@@ -130,3 +130,22 @@ def test_cli_reports_unreadable_file():
     result = vef("validate", "does-not-exist.json")
     assert result.returncode == 2
     assert "Traceback" not in result.stderr
+
+
+def test_cli_reads_a_single_claim_document(tmp_path):
+    """Product exporters write one claim per file, not a {"claims": [...]} wrapper."""
+    path = tmp_path / "claim.json"
+    path.write_text(json.dumps(hypothesis_claim()))
+    assert vef("validate", str(path)).returncode == 0
+    assert vef("score", str(path)).returncode == 0
+
+
+def test_cli_validate_reports_portfolio_errors(tmp_path):
+    path = tmp_path / "claims.json"
+    first = hypothesis_claim(id="a", outcome_id="Shared-Outcome")
+    second = hypothesis_claim(id="b", outcome_id="shared_outcome")
+    first["attribution"]["product_share"] = second["attribution"]["product_share"] = 0.6
+    path.write_text(json.dumps([first, second]))
+    result = vef("validate", str(path))
+    assert result.returncode == 1
+    assert "exceeds 100%" in json.loads(result.stdout)["errors"]["<portfolio>"][0]

@@ -1,0 +1,81 @@
+# Changelog
+
+## 0.2.0 — 2026-12-15
+
+This release makes `vef` enforce the honesty rules it documents. A product-court review of
+0.1.0 found that validated claims could reach green, or show full dollar value, on self-declared
+fields, silent benchmark defaults, a missing cost or a weak counterfactual. 0.2.0 closes those
+paths. Expect existing claims to score lower: that is the intended effect.
+
+### Breaking changes
+
+- **The claim contract is enforced.** `vef validate` and `vef score` check claims against
+  [`vef.claim.v1alpha2`](schemas/claim.v1alpha2.json); `vef score` refuses invalid claims.
+  `validation_state` and `value_eligible` are required.
+- **Only accepted, value-eligible claims are counted.** Portfolio totals include only claims that
+  are `value_eligible: true` and `validation_state: accepted`; only those can be green. Other
+  claims are directional and reported in `directional_totals`. Expired and rejected claims are
+  red and excluded from every total.
+- **No observed counterfactual, no confidence-adjusted value.** A claim whose counterfactual is
+  weaker than a historical baseline (assertion, expert estimate, modeled baseline) has its
+  confidence capped at `unverified`, so its confidence-adjusted value is 0.
+- **Sources cap claim confidence.** Accepted sources lend their own confidence, candidate or
+  reviewed sources at most `low`, rejected or expired sources none. An eligible claim needs at
+  least one accepted source at medium or high confidence.
+- **Benchmark defaults are recorded and downgrade the basis.** A value line computed with any
+  default is reported as `industry_benchmark` whatever basis was stated, and lists the defaults
+  in `applied_defaults`. Downstream business impact is always at most `estimated`.
+- **Realization cost.** It may be `null` (unknown), which fails closed: no net value, never
+  green, and not allowed on eligible claims. It must be at least the total of the claim's
+  `engineering_effort` rows. A zero cost, or `realization_cost_detail.fully_loaded: false`,
+  keeps a claim out of green.
+- **Portfolio checks.** Outcome IDs are compared case- and separator-insensitively, so
+  `Incident-Reduction` and `incident_reduction` share one 100% attribution budget. Duplicate
+  claim IDs are rejected. `vef validate` reports both under `<portfolio>`.
+- **Currencies and periods are never added together.** When counted claims span more than one
+  currency or claim period, the headline totals are `null` (`totals.mixed: true`) and
+  `totals_by_group` holds one total per currency and period.
+- **Value dimensions are scaled to the claim period** (`financial_model.period_days`), gross
+  value must equal the sum of the benefit dimensions, each line is discounted at the lower of
+  its own and the claim's confidence, and human cost of ownership is never discounted.
+- **Readiness reports are `vef.readiness.v1alpha2`.** The inspector matches structure, not
+  vocabulary; scores are lower for repositories that only named the rubric's fields.
+- **Examples are synthetic.** The production cascade claims were removed from the repository.
+
+### Added
+
+- `vef` reads a single claim document as well as a list or a `{"claims": [...]}` file.
+- Score output fields: `status`, `validation_state`, `value_eligible`, `stated_confidence`,
+  `applied_confidence`, `confidence_cap`, `engineering_effort_cost`, per-line
+  `applied_defaults` and `stated_evidence_basis`, `totals_by_group`, `directional_totals`,
+  `directional_totals_by_group` and `counts`.
+- Packaged schemas, so an installed `vef` works without a source checkout.
+- `tests/test_data_policy.py`, which enforces the public-repository data policy in CI.
+- `scripts/soak-to-claim.py` emits contract-valid drafts that never mark themselves eligible.
+
+## Migrating to 0.2.0
+
+### Producers (product exporters)
+
+1. Set `schema_version` to `vef.claim.v1alpha2`. VEF never published a `v1alpha1` claim
+   schema; exporters that wrote that string were following an unpublished draft.
+2. Add `evidence.validation_state`: `hypothesis` or `candidate` for anything a machine produced.
+3. Set `evidence.value_eligible: false`. A producer never certifies its own claim; a reviewer
+   accepts it (`validation_state: accepted`), replaces string sources with structured ones, and
+   only then sets `value_eligible: true`.
+4. Make `realization_cost` at least the sum of `engineering_effort` rows, or `null` when it is
+   not known yet. Do not write 0 for "unknown".
+5. Set `financial_model.period_days` when the claim has value dimensions with annual or daily
+   rates, and make `gross_value` the sum of the benefit dimensions for that period.
+6. Keep `outcome_id` stable across runs of the same outcome. Put run identity (digests, dates)
+   in `measurement`, not in the outcome ID, or the double-counting check cannot see it.
+
+Check a claim with `vef validate claim.json`.
+
+### Consumers (scorecards, reports, CI)
+
+1. Pin `value-evidence-framework` to the 0.2.0 commit, not an older SHA: earlier inspectors
+   scored bare field-name lists at 100.
+2. Read `totals` as counted value only. Read `directional_totals` for unaccepted claims and
+   `totals_by_group` when `totals.mixed` is true.
+3. Treat `null` in `realization_cost`, `net_value` and the totals as unknown, never as 0.

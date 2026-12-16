@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from collections import defaultdict
 from decimal import Decimal, InvalidOperation
 from typing import Any
@@ -195,24 +196,36 @@ def _source_confidence(source: dict[str, Any]) -> str:
 
 
 def applied_confidence(claim: dict[str, Any]) -> tuple[str, str | None]:
-    """The claim confidence its sources support, and why it was capped (if it was).
+    """The claim confidence its evidence supports, and why it was capped (if it was).
 
-    A claim cannot be more confident than its best structured source. Claims with only
-    free-text sources keep their stated confidence, but such claims can never be
-    value-eligible, so they are never counted.
+    Two caps apply, and the lower wins:
+
+    - **Counterfactual.** A claim whose counterfactual is weaker than an observed
+      historical baseline (assertion, expert estimate, modeled baseline) has no observed
+      comparison, so it earns no confidence-adjusted value at all.
+    - **Sources.** A claim cannot be more confident than its best structured source.
+      Claims with only free-text sources keep their stated confidence here, but they can
+      never be value-eligible, so they are never counted.
     """
     stated = claim["evidence"]["confidence"]
+    applied, reasons = stated, []
+    method = claim["counterfactual"]["method"]
+    if METHOD_STRENGTH[method] < METHOD_STRENGTH["historical_baseline"]:
+        applied = "unverified"
+        reasons.append(
+            f"capped at unverified: a {method} counterfactual has no observed comparison"
+        )
     structured = _structured_sources(claim)
-    if not structured:
-        return stated, None
-    best = max((_source_confidence(s) for s in structured), key=CONFIDENCE_ORDER.index)
-    applied = _effective_confidence(stated, best)
-    if applied == stated:
-        return stated, None
-    return applied, (
-        f"capped at {applied}: the best source supports {best} "
-        "(sources lend their confidence only once accepted)"
-    )
+    if structured:
+        best = max((_source_confidence(s) for s in structured), key=CONFIDENCE_ORDER.index)
+        capped = _effective_confidence(applied, best)
+        if capped != applied:
+            applied = capped
+            reasons.append(
+                f"capped at {capped}: the best source supports {best} "
+                "(sources lend their confidence only once accepted)"
+            )
+    return applied, ("; ".join(reasons) or None)
 
 
 def claim_status(claim: dict[str, Any]) -> str:
@@ -422,28 +435,90 @@ def evaluate_claim(claim: dict[str, Any]) -> dict[str, Any]:
     return result
 
 
+def normalize_outcome_id(outcome_id: str) -> str:
+    """Canonical form for comparing outcome IDs: case, spacing and separators ignored."""
+    return re.sub(r"[\s_\-]+", "-", outcome_id.strip().casefold()).strip("-")
+
+
+def portfolio_errors(claims: list[dict[str, Any]]) -> list[str]:
+    """Checks across claims: duplicate claim IDs and over-attributed outcomes.
+
+    Outcome IDs are compared after normalization, so "Incident-Reduction" and
+    "incident_reduction" are the same outcome. Expired and rejected claims are left out
+    of the attribution check so a superseded claim does not block its replacement.
+    """
+    errors: list[str] = []
+    seen: dict[str, int] = defaultdict(int)
+    for claim in claims:
+        seen[str(claim["id"]).strip()] += 1
+    duplicates = sorted(claim_id for claim_id, count in seen.items() if count > 1)
+    if duplicates:
+        errors.append(f"duplicate claim id(s): {', '.join(duplicates)}")
+    shares: dict[str, Decimal] = defaultdict(Decimal)
+    spellings: dict[str, set[str]] = defaultdict(set)
+    for claim in claims:
+        if claim_status(claim) == "excluded":
+            continue
+        key = normalize_outcome_id(claim["outcome_id"])
+        shares[key] += Decimal(str(claim["attribution"]["product_share"]))
+        spellings[key].add(claim["outcome_id"])
+    for key, total in sorted(shares.items()):
+        if total > 1:
+            names = ", ".join(sorted(spellings[key]))
+            errors.append(f"outcome attribution exceeds 100%: {key}={float(total):.2f} ({names})")
+    return errors
+
+
 def evaluate_portfolio(claims: list[dict[str, Any]]) -> dict[str, Any]:
     results = [evaluate_claim(claim) for claim in claims]
-    shares: dict[str, Decimal] = defaultdict(Decimal)
-    for claim in claims:
-        shares[claim["outcome_id"]] += Decimal(str(claim["attribution"]["product_share"]))
-    collisions = {outcome: float(total) for outcome, total in shares.items() if total > 1}
-    if collisions:
-        details = ", ".join(f"{key}={value:.2f}" for key, value in collisions.items())
-        raise ValueError(f"outcome attribution exceeds 100%: {details}")
+    errors = portfolio_errors(claims)
+    if errors:
+        raise ValueError("; ".join(errors))
     counted = [item for item in results if item["status"] == "counted"]
     directional = [item for item in results if item["status"] == "directional"]
+    counted_groups = _grouped(counted)
+    directional_groups = _grouped(directional)
     return {
         "claims": results,
         # Only accepted, value-eligible claims are totalled. Directional claims are
         # summarized separately so they can never be mistaken for decision-grade value.
-        "totals": _totals(counted),
-        "directional_totals": _totals(directional),
+        # Claims in different currencies or periods are never added together: when
+        # they are mixed, the headline totals are unknown and only the groups are summed.
+        "totals": _headline(counted_groups),
+        "totals_by_group": counted_groups,
+        "directional_totals": _headline(directional_groups),
+        "directional_totals_by_group": directional_groups,
         "counts": {
             "counted": len(counted),
             "directional": len(directional),
             "excluded": len(results) - len(counted) - len(directional),
         },
+    }
+
+
+def _grouped(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    groups: dict[tuple[str, Any], list[dict[str, Any]]] = defaultdict(list)
+    for item in items:
+        groups[(item["currency"], item["period_days"])].append(item)
+    ordered = sorted(groups.items(), key=lambda kv: (kv[0][0], kv[0][1] is not None, kv[0][1] or 0))
+    return [
+        {"currency": currency, "period_days": period, "claims": len(group), **_totals(group)}
+        for (currency, period), group in ordered
+    ]
+
+
+def _headline(groups: list[dict[str, Any]]) -> dict[str, Any]:
+    if len(groups) == 1:
+        return {**groups[0], "mixed": False}
+    if not groups:
+        return {"currency": None, "period_days": None, "claims": 0, **_totals([]), "mixed": False}
+    return {
+        "currency": None,
+        "period_days": None,
+        "claims": sum(g["claims"] for g in groups),
+        **{key: None for key in TOTAL_KEYS},
+        "unknown_cost_claims": sum(g["unknown_cost_claims"] for g in groups),
+        "mixed": True,
     }
 
 

@@ -45,11 +45,16 @@ shows value lines, recorded benchmark defaults, human cost of ownership and an u
 1. No financial result without an explicit baseline and counterfactual.
 2. Gross value, attributable value, and confidence-adjusted value remain separate.
 3. Evidence confidence never upgrades itself because the calculated value is large.
-4. Every outcome has a stable ID so multiple products cannot claim 100% of the same value.
+4. Every outcome has a stable ID so multiple products cannot claim 100% of the same value; IDs
+   are compared case- and separator-insensitively.
 5. Customer inputs, benchmarks, and product telemetry remain distinguishable.
 6. A historical test result is not current deployment evidence.
 7. Scorecards expose assumptions and missing evidence alongside results.
 8. Only accepted, value-eligible claims are counted in totals; everything else is directional.
+9. Values in different currencies or claim periods are never added together.
+
+Release notes and the migration guide for producers and consumers are in
+[CHANGELOG.md](CHANGELOG.md).
 
 The portable claim language is published as
 [`vef.claim.v1alpha2`](schemas/claim.v1alpha2.json). Its ownership and adapter

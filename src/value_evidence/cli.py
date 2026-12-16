@@ -8,15 +8,19 @@ from pathlib import Path
 from .contract import validate_claim_contract
 from .evalcard import derive_source, validate_card
 from .inspector import inspect_repository, load_policy, render_inspection_markdown
-from .model import evaluate_portfolio
+from .model import evaluate_portfolio, portfolio_errors
 from .scorecard import render_markdown
 
 
 def _claims(path: str) -> list:
     data = json.loads(Path(path).read_text())
+    if isinstance(data, dict) and "claims" not in data and "id" in data:
+        return [data]  # a single claim document, as product exporters write them
     claims = data.get("claims") if isinstance(data, dict) else data
     if not isinstance(claims, list):
-        raise TypeError("claims file must be a list of claims or an object with a 'claims' list")
+        raise TypeError(
+            "claims file must be one claim, a list of claims, or an object with a 'claims' list"
+        )
     return claims
 
 
@@ -84,6 +88,10 @@ def main() -> int:
     except (OSError, TypeError, ValueError) as exc:
         parser.error(f"cannot read claims from {args.file}: {exc}")
     failures = _claim_errors(claims)
+    if not failures:
+        cross = portfolio_errors(claims)
+        if cross:
+            failures["<portfolio>"] = cross
     if args.command == "validate":
         print(json.dumps({"valid": not failures, "errors": failures}, indent=2))
         return 1 if failures else 0

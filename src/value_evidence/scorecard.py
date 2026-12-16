@@ -90,8 +90,12 @@ def _render_defaults(dim: dict[str, Any], audience: str) -> list[str]:
     ]
 
 
-def _money(value: float | None) -> str:
-    return "unknown" if value is None else f"${value:,.2f}"
+def _money(value: float | None, currency: str | None = "USD") -> str:
+    if value is None:
+        return "unknown"
+    if currency in (None, "USD"):
+        return f"${value:,.2f}"
+    return f"{currency} {value:,.2f}"
 
 
 def _cost_line(claim: dict[str, Any]) -> str:
@@ -99,8 +103,35 @@ def _cost_line(claim: dict[str, Any]) -> str:
     if cost is None:
         return "Cost to realize: **unknown**; net value cannot be calculated."
     if cost == 0:
-        return "Cost to realize: **$0.00 (no cost recorded)**."
-    return f"Cost to realize: **${cost:,.2f}**."
+        return f"Cost to realize: **{_money(0, claim.get('currency'))} (no cost recorded)**."
+    return f"Cost to realize: **{_money(cost, claim.get('currency'))}**."
+
+
+def _group_label(group: dict[str, Any]) -> str:
+    period = group.get("period_days")
+    window = f"{period:g}-day" if period else "unstated-period"
+    return f"{group.get('currency')}, {window} claims ({group.get('claims', 0)})"
+
+
+def _total_lines(total: dict[str, Any], indent: str = "") -> list[str]:
+    currency = total.get("currency")
+    lines = [
+        (
+            f"{indent}- Confidence-adjusted value: "
+            f"{_money(total['confidence_adjusted_value'], currency)}"
+        ),
+        f"{indent}- Cost to realize: {_money(total['realization_cost'], currency)}",
+    ]
+    if total.get("unknown_cost_claims"):
+        lines.append(
+            f"{indent}  - {total['unknown_cost_claims']} counted claim(s) have no realization cost"
+        )
+    if total.get("dimension_cost"):
+        lines.append(
+            f"{indent}- Human cost of ownership: {_money(total['dimension_cost'], currency)}"
+        )
+    lines.append(f"{indent}- Net confidence-adjusted value: {_money(total['net_value'], currency)}")
+    return lines
 
 
 def render_markdown(portfolio: dict[str, Any], audience: str) -> str:
@@ -118,25 +149,32 @@ def render_markdown(portfolio: dict[str, Any], audience: str) -> str:
             f"{counts.get('counted', claim_count)} of {claim_count}."
         ),
         "",
-        f"- Confidence-adjusted value: {_money(total['confidence_adjusted_value'])}",
-        f"- Cost to realize: {_money(total['realization_cost'])}",
     ]
-    if total.get("unknown_cost_claims"):
-        lines.append(
-            f"  - {total['unknown_cost_claims']} counted claim(s) have no realization cost"
-        )
-    if total.get("dimension_cost"):
-        lines.append(f"- Human cost of ownership: ${total['dimension_cost']:,.2f}")
-    lines += [
-        f"- Net confidence-adjusted value: {_money(total['net_value'])}",
-        "",
-    ]
-    directional = portfolio.get("directional_totals")
+    if total.get("mixed"):
+        groups = portfolio.get("totals_by_group", [])
+        lines += [
+            (
+                f"Counted claims span {len(groups)} currencies or claim periods, which are "
+                "never added together. Each group is totalled separately:"
+            ),
+            "",
+        ]
+        for group in groups:
+            lines += [f"- **{_group_label(group)}**", *_total_lines(group, "  ")]
+        lines.append("")
+    else:
+        lines += [*_total_lines(total), ""]
+    directional = portfolio.get("directional_totals_by_group") or []
     if counts.get("directional") and directional:
+        values = "; ".join(
+            f"{_money(g['confidence_adjusted_value'], g['currency'])}"
+            + (f" ({_group_label(g)})" if len(directional) > 1 else "")
+            for g in directional
+        )
         lines += [
             (
                 f"Directional, not counted ({counts['directional']} claim(s) not yet accepted): "
-                f"confidence-adjusted {_money(directional['confidence_adjusted_value'])}."
+                f"confidence-adjusted {values}."
             ),
             "",
         ]
@@ -145,8 +183,13 @@ def render_markdown(portfolio: dict[str, Any], audience: str) -> str:
     if audience == "red-hat":
         costs = (total["realization_cost"], total.get("dimension_cost", 0))
         total_cost = None if None in costs else sum(costs)
-        leverage = total["confidence_adjusted_value"] / total_cost if total_cost else None
-        if not counts.get("counted", claim_count):
+        adjusted = total["confidence_adjusted_value"]
+        leverage = adjusted / total_cost if total_cost and adjusted is not None else None
+        if total.get("mixed"):
+            leverage_line = (
+                "- Portfolio value leverage: not measurable across currencies or periods"
+            )
+        elif not counts.get("counted", claim_count):
             leverage_line = "- Portfolio value leverage: not measurable (no counted claims)"
         elif leverage is None:
             leverage_line = "- Portfolio value leverage: not measurable (realization cost missing)"
@@ -169,8 +212,10 @@ def render_markdown(portfolio: dict[str, Any], audience: str) -> str:
                 else []
             ),
             (
-                f"Attributable value: **${claim['attributable_value']:,.2f}**; "
-                f"confidence-adjusted: **${claim['confidence_adjusted_value']:,.2f}**."
+                f"Attributable value: "
+                f"**{_money(claim['attributable_value'], claim.get('currency'))}**; "
+                f"confidence-adjusted: "
+                f"**{_money(claim['confidence_adjusted_value'], claim.get('currency'))}**."
             ),
             _cost_line(claim),
         ]
