@@ -26,8 +26,10 @@ claim's applied confidence is `unverified` and its confidence-adjusted value is 
 Costs are never attributed or confidence-discounted: weak evidence about value must not make
 the cost of realizing it look smaller.
 
-Confidence factors are conservative defaults, visible in code, and should be calibrated with
-real validation data rather than negotiated per deal.
+Confidence factors (0, 0.25, 0.60 and 0.85 for unverified, low, medium and high) are a stated
+reporting haircut, not probabilities. They are visible in code, never negotiated per deal, and to
+be recalibrated by back-testing accepted claims against realized outcomes
+([ADR 0002](decisions/0002-calibration.md)).
 
 ## TDD / EDD / CDD / BDD / CBT
 
@@ -95,10 +97,11 @@ the original VEF value path, now available as an explicit dimension.
 
 **Infrastructure cost avoided.** Hardware, power, or cloud API costs for serving inference that
 was not needed. Supports on-premises (capex + power + amortization) and cloud (token-based)
-modes. Sensible defaults from industry benchmarks (US EIA power rates, Uptime Institute PUE)
-are applied when inputs are not provided.
+modes. When inputs are not provided, defaults apply: the EIA 2025 commercial electricity price
+and the Uptime Institute 2024 average PUE (both checked against their sources), and a VEF
+assumption of 3-year hardware amortization.
 
-Benchmark defaults support hypothesis exploration and sensitivity analysis only. They remain
+Defaults support hypothesis exploration and sensitivity analysis only. They remain
 distinguishable from observed and customer-validated inputs and cannot make a claim decision-grade:
 a line computed with any default is reported as `industry_benchmark`, whatever basis was stated.
 
@@ -109,8 +112,8 @@ hourly rate ($85/hr).
 
 **Incident response value.** Value of faster incident detection and response. Captures MTTR
 improvement multiplied by incident count and cost per minute of downtime. The baseline MTTR
-defaults to the DORA State of DevOps median; cost per minute has no default because it is
-too context-specific.
+defaults to 60 minutes, a VEF assumption (its DORA citation could not be traced); cost per minute
+has no default because it is too context-specific.
 
 **Downstream business impact.** SLA penalties avoided, user productivity preserved, support
 tickets prevented. Requires at least one impact pair (SLA, productivity, or support). Has no
@@ -147,9 +150,10 @@ transition, and the risk that displaced workers leave before knowledge transfers
 this conversation to happen at claim time, not after the fact.
 
 Inputs: fractional FTE displaced, loaded annual cost per FTE. Defaults, all VEF assumptions
-whose cited sources could not be confirmed (see ADR 0002), cover reskilling cost ($24,800/FTE), transition duration (6 months),
-productivity loss during transition (20%), attrition risk (15%), and replacement cost (50% of
-annual salary). The total transition investment is amortized over 365 days (by default) and
+whose cited sources could not be confirmed (see ADR 0002), cover reskilling cost ($24,800/FTE),
+transition duration (6 months), productivity loss during transition (20%), attrition risk (15%),
+and replacement cost (50% of annual salary, the entry-level end of SHRM's range, so it may
+understate cost for senior staff). The total transition investment is amortized over 365 days (by default) and
 scaled to the claim period so it is comparable to the value dimensions.
 
 HCO is not a moral judgment — it is an economic externality that most ROI frameworks ignore.
@@ -173,8 +177,8 @@ grounded in measurement versus assumption.
 
 Every default value records its basis: a citation checked against its source (e.g. the EIA
 2025 commercial electricity price) or a label beginning "VEF assumption" that says what is known
-about the figure (e.g. the 15-minute investigation time, whose Gartner citation names no report). See
-[ADR 0002](decisions/0002-calibration.md). When a product omits an optional input and the framework
+about the figure (e.g. the 15-minute investigation time, whose Gartner citation names no
+report). See [ADR 0002](decisions/0002-calibration.md). When a product omits an optional input and the framework
 applies a default, the value and its source are recorded in the line's `applied_defaults`, the
 stated basis is kept as `stated_evidence_basis`, and the Red Hat scorecard lists every default.
 No default is silent.

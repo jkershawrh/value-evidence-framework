@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Documentation
+
+- Bring the README, methodology, claim contract, integration and inspector docs in line with
+  0.2.1–0.4.0: the README uses the `vef` command throughout and links the decision records and
+  data policy; the claim contract describes value-line and route-ledger validation; the
+  methodology describes the confidence factors and defaults as ADR 0002 records them; the
+  value-dimensions schema no longer attributes defaults to sources that could not be confirmed.
+
 ## 0.4.0 — 2026-12-16
 
 ### Changed

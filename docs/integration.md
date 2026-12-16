@@ -19,7 +19,9 @@ fields with favorable defaults.
 - **llm-d-fleet:** capacity and placement efficiency; value needs comparable demand, service-level
   controls, infrastructure cost, and execution evidence.
 - **cascade-compression:** model calls avoided while maintaining an agreed miss threshold; this has
-  the shortest path to a defensible first pilot because compression and throughput are measured.
+  the shortest path to a defensible first pilot because its route ledger measures actual AI calls.
+  Its exporter emits a `vef.claim.v1alpha2` claim that is at most a `candidate` and never
+  value-eligible, so it is directional until a reviewer accepts it.
 
 ## Ownership
 

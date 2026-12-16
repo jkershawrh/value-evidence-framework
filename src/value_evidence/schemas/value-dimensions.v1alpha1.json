@@ -105,7 +105,7 @@
       "required": ["signals_not_requiring_human_review"],
       "properties": {
         "signals_not_requiring_human_review": { "type": "number", "minimum": 0 },
-        "human_touch_rate": { "type": "number", "minimum": 0, "maximum": 1, "description": "Fraction of suppressed signals that would have actually reached a human without the product (default 0.30). Accounts for existing automation — PagerDuty grouping, silence rules, runbooks." },
+        "human_touch_rate": { "type": "number", "minimum": 0, "maximum": 1, "description": "Fraction of suppressed signals that would have actually reached a human without the product (default 0.30, a VEF assumption; see ADR 0002). Accounts for existing automation — alert grouping, silence rules, runbooks." },
         "avg_triage_minutes_per_signal": { "type": "number", "minimum": 0 },
         "avg_investigation_minutes_per_signal": { "type": "number", "minimum": 0 },
         "loaded_hourly_rate_usd": { "type": "number", "minimum": 0 }
@@ -151,7 +151,7 @@
         "onboarding_weeks_reduction": { "type": "number", "minimum": 0, "description": "Weeks saved by having institutional knowledge available. Default 25% of baseline." },
         "new_hire_loaded_cost_per_week_usd": { "type": "number", "minimum": 0, "description": "Weekly loaded cost of a new hire during ramp. Default $3,400." },
         "knowledge_consumers": { "type": "number", "minimum": 0, "description": "Number of people across all functions who benefit from the knowledge system." },
-        "annual_departure_rate": { "type": "number", "minimum": 0, "maximum": 1, "description": "Annual voluntary turnover rate. Default 0.13 (BLS 2024)." },
+        "annual_departure_rate": { "type": "number", "minimum": 0, "maximum": 1, "description": "Annual voluntary turnover rate. Default 0.13 (a VEF assumption; see ADR 0002)." },
         "knowledge_loss_per_departure_usd": { "type": "number", "minimum": 0, "description": "Estimated institutional knowledge cost lost per departing employee. Default $50,000." },
         "knowledge_retention_factor": { "type": "number", "minimum": 0, "maximum": 1, "description": "Fraction of knowledge loss prevented by the system (0 = none, 1 = all). Default 0.50 (a VEF assumption, recorded in applied_defaults when used)." },
         "memories_formed": { "type": "number", "minimum": 0, "description": "Portfolio indicator — total memories formed in the period. Not directly costed." },
@@ -172,7 +172,7 @@
         "fte_displaced": { "type": "number", "minimum": 0, "description": "Fractional FTE of work displaced by the automation (e.g. 0.1 = 10% of one role)." },
         "annual_loaded_cost_per_fte_usd": { "type": "number", "minimum": 0, "description": "Fully loaded annual cost per affected FTE (salary + benefits + overhead)." },
         "current_headcount_in_function": { "type": "number", "minimum": 1, "description": "Current headcount in the affected function. Used to calculate displacement ratio — how much of the team's work is being displaced." },
-        "reskilling_cost_per_fte_usd": { "type": "number", "minimum": 0, "description": "Investment to retrain each displaced FTE. Default $24,800 (SHRM 2024)." },
+        "reskilling_cost_per_fte_usd": { "type": "number", "minimum": 0, "description": "Investment to retrain each displaced FTE. Default $24,800 (a VEF assumption; see ADR 0002)." },
         "transition_months": { "type": "number", "minimum": 0, "description": "Duration of the role transition. Default 6 months." },
         "productivity_loss_during_transition": { "type": "number", "minimum": 0, "maximum": 1, "description": "Fraction of productivity lost during transition. Default 0.20." },
         "attrition_risk": { "type": "number", "minimum": 0, "maximum": 1, "description": "Probability the displaced person leaves during transition. Default 0.15." },

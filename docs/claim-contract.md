@@ -68,6 +68,24 @@ geography, effective date, retrieval timestamp, unit, transformation,
 confidence, and validation state. This prevents a benchmark assumption from
 silently becoming sales copy.
 
+## Value lines and route ledgers
+
+`vef validate` also checks two optional parts of a claim:
+
+- **Value dimensions.** `financial_model.value_dimensions` must conform to
+  [`schemas/value-dimensions.v1alpha1.json`](../schemas/value-dimensions.v1alpha1.json), which
+  selects each line's required inputs by its `dimension` type. Fields beginning with `_` are
+  allowed as notes. Booleans and non-finite numbers are never numeric inputs, and `gross_value`
+  must equal the sum of the benefit lines within one cent. See
+  [the methodology](methodology.md#value-dimensions).
+- **Route ledgers.** `measurement.baseline_route_ledger` and `measurement.product_route_ledger`
+  record AI eligibility and actual calls for each arm. `cascade_route_ledger` is accepted as a
+  legacy name for the product ledger; supplying both is an error. Score output reports
+  `ai_usage.product_*` fields, with `cascade_*` kept as deprecated aliases.
+
+The numbers the calculator applies (confidence factors, rating rules, defaults) and their basis
+are recorded in [ADR 0002](decisions/0002-calibration.md).
+
 ## Evaluation-card sources
 
 An `evaluation_card` source references a governed-agent-fabric evaluation

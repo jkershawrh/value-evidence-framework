@@ -80,7 +80,9 @@ ignore_paths:
 ```
 
 The JSON output implements `vef.readiness.v1alpha2`. Scoring or compatibility changes require a
-new schema version or an explicitly documented rubric calibration revision.
+new schema version or an explicitly documented rubric calibration revision, recorded under
+[ADR 0002](decisions/0002-calibration.md) with the rest of VEF's calibrated numbers. The CDD-001
+contract-conformance check above is one such revision, documented in the 0.2.1 changelog.
 
 v1alpha2 recalibrated matching (structure, single-contract rules and linked tests above) and
 renamed the proof state `decision-grade` to `structurally-complete`. Under v1alpha1, a file listing
