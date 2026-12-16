@@ -6,7 +6,8 @@ description: Assess a software repository's readiness to produce defensible ROI 
 # ROI Evidence Readiness
 
 Use the repository's `vef inspect` command as the authoritative grader. Run it against a local
-repository or consume an existing `vef.readiness.v1alpha1` JSON report.
+repository or consume an existing `vef.readiness.v1alpha2` JSON report. Do not compare scores
+across report versions: v1alpha1 matched mentions, v1alpha2 matches only structure.
 
 When the request asks about ROI **potential** or counterfactual feasibility, also request or consume
 a `vef.project-intake.v1alpha1` document based on `docs/project-intake.md`. The intake supplies
@@ -15,7 +16,8 @@ product semantics and proposed evidence; it never changes or awards repository-r
 ## Invariants
 
 - Preserve the CLI's score, rating, proof state, cost-plus state, finding statuses, and caps exactly.
-- Treat structure as readiness, never proof of realized value or causation.
+- Treat structure as readiness, never proof of realized value or causation. The proof state
+  `structurally-complete` means the structures exist, not that value is proven.
 - Work read-only: do not edit, commit, open pull requests, access deployments, query databases, or
   collect production evidence while using this skill.
 - Cite only structural evidence returned by the inspector. Do not reproduce raw telemetry,
