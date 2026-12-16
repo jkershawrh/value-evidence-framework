@@ -307,3 +307,50 @@ def test_agent_skill_preserves_authoritative_grade_and_is_read_only():
     assert "Preserve the CLI's score" in skill
     assert "Work read-only" in skill
     assert "must not implement changes" in skill
+
+
+def cdd(result):
+    return next(f for f in result["findings"] if f["id"] == "CDD-001")
+
+
+def test_unpublished_claim_version_downgrades_the_contract(tmp_path):
+    """Court C9: an exporter declaring vef.claim.v1alpha1 earned CDD-001 in full."""
+    stale = exporter().replace('"vef.claim.v1alpha2"', '"vef.claim.v1alpha1"')
+    result = inspect_repository(
+        repo(tmp_path, {"product/value_evidence.py": stale, "tests/test_value.py": LINKED_TESTS})
+    )
+    finding = cdd(result)
+    assert finding["status"] == "partial"
+    assert finding["points_awarded"] == 0
+    assert "vef.claim.v1alpha1" in finding["contract_conflicts"][0]["issue"]
+    assert "does not publish" in finding["missing_capability"]
+
+
+def test_tracked_claim_that_fails_the_contract_downgrades_the_contract(tmp_path):
+    broken = json.dumps({"claims": [{"schema_version": "vef.claim.v1alpha2", "id": "x"}]})
+    result = inspect_repository(
+        repo(
+            tmp_path,
+            {
+                "product/value_evidence.py": exporter(),
+                "tests/test_value.py": LINKED_TESTS,
+                "examples/claim.json": broken,
+            },
+        )
+    )
+    finding = cdd(result)
+    assert finding["status"] == "partial"
+    assert (
+        "claim x that fails the vef.claim.v1alpha2 contract"
+        in finding["contract_conflicts"][0]["issue"]
+    )
+
+
+def test_conforming_exporter_keeps_the_contract_and_tests_are_not_checked(tmp_path):
+    negative = LINKED_TESTS + '\nOLD = "vef.claim.v1alpha1"\n'
+    result = inspect_repository(
+        repo(tmp_path, {"product/value_evidence.py": exporter(), "tests/test_value.py": negative})
+    )
+    finding = cdd(result)
+    assert finding["status"] == "met"
+    assert "contract_conflicts" not in finding

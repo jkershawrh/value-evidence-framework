@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.2.1 — 2026-12-15
+
+### Changed
+
+- **Value dimensions are validated against their published schema.** `vef validate` now checks
+  `financial_model.value_dimensions` against `schemas/value-dimensions.v1alpha1.json`. The schema
+  selects each line's inputs by `dimension`, allows `_`-prefixed notes, and requires the same
+  inputs as the kernel (for example one impact pair for downstream impact). Claims with
+  malformed value lines that previously passed are now rejected.
+- **Booleans are not numbers.** Value-line inputs reject `true`/`false` and non-finite numbers.
+- **The readiness inspector checks contract conformance.** CDD-001 is partial when production
+  code declares an unpublished `vef.claim.*` version or a tracked claim fails the contract; the
+  finding lists `contract_conflicts`.
+
+### Added
+
+- `measurement.product_route_ledger`, a product-neutral name for the product arm's route
+  ledger (`cascade_route_ledger` is still accepted), and `ai_usage.product_ai_calls` /
+  `product_eligible_signals` in score output (the `cascade_*` fields remain as aliases).
+
+### Fixed
+
+- The scorecard no longer labels every product's AI calls "Cascade", and no longer crashes
+  when a claim has a baseline route ledger but no product ledger.
+
 ## 0.2.0 — 2026-12-15
 
 This release makes `vef` enforce the honesty rules it documents. A product-court review of

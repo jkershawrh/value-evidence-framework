@@ -12,12 +12,15 @@ from __future__ import annotations
 
 import ast
 import json
+import re
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 SCHEMA_VERSION = "vef.readiness.v1alpha2"
+CLAIM_VERSION = re.compile(r"\bvef\.claim\.v\d+(?:alpha|beta)?\d*\b")
+CONTRACT_SUFFIXES = {".py", ".json", ".yaml", ".yml"}
 MAX_FILE_BYTES = 1_000_000
 GENERATED_PARTS = {
     ".git",
@@ -429,10 +432,22 @@ def inspect_repository(path: str | Path, policy: dict[str, Any] | None = None) -
     tests = [index for index in indexes if index.is_test]
 
     links = _test_links(production, tests)
+    conflicts = _claim_contract_conflicts(repo, files)
     findings = []
     category_scores = {name: 0 for name in CATEGORY_MAX}
     for rule in RULES:
         status, refs = _evaluate_rule(rule, production, tests, links)
+        extra: dict[str, Any] = {}
+        if rule.id == "CDD-001" and conflicts:
+            # A contract that names an unpublished version, or claims that fail the
+            # published contract, is not a working contract however well it is structured.
+            if status == "met":
+                status = "partial"
+            refs = sorted(
+                {(r["path"], r["line"]): r for r in [*refs, *conflicts]}.values(), key=_ref_key
+            )
+            refs = [{"path": r["path"], "line": r["line"], "kind": "structural"} for r in refs]
+            extra = {"contract_conflicts": conflicts}
         passed = status == "met"
         awarded = rule.points if passed else 0
         category_scores[rule.category] += awarded
@@ -446,8 +461,15 @@ def inspect_repository(path: str | Path, policy: dict[str, Any] | None = None) -
                 "points_awarded": awarded,
                 "points_available": rule.points,
                 "evidence": refs,
-                "missing_capability": None if passed else rule.missing,
+                "missing_capability": None
+                if passed
+                else (
+                    f"{rule.missing} {conflicts[0]['issue']}."
+                    if extra and conflicts
+                    else rule.missing
+                ),
                 "falsification_condition": rule.falsification,
+                **extra,
             }
         )
 
@@ -487,6 +509,78 @@ def inspect_repository(path: str | Path, policy: dict[str, Any] | None = None) -
         "safety_warnings": safety_warnings,
         "disclaimer": "Repository structure indicates readiness; it is not proof of realized value.",
     }
+
+
+def _published_claim_version() -> str:
+    from .contract import CLAIM_SCHEMA, load_schema
+
+    return load_schema(CLAIM_SCHEMA)["properties"]["schema_version"]["const"]
+
+
+def _claim_documents(data: Any) -> list[dict[str, Any]]:
+    """VEF claims in a parsed JSON document: one claim, a list, or a {"claims": [...]} file."""
+    if isinstance(data, dict) and isinstance(data.get("claims"), list):
+        items = data["claims"]
+    elif isinstance(data, list):
+        items = data
+    else:
+        items = [data]
+    return [
+        item
+        for item in items
+        if isinstance(item, dict) and str(item.get("schema_version", "")).startswith("vef.claim.")
+    ]
+
+
+def _claim_contract_conflicts(repo: Path, files: list[Path]) -> list[dict[str, Any]]:
+    """Where production code or data contradicts the published VEF claim contract.
+
+    Static only: no repository code runs. Two signals count:
+
+    - a ``vef.claim.*`` version that VEF does not publish, declared in code, a contract
+      schema or configuration (an exporter written against an unpublished draft);
+    - a tracked claim document that fails ``validate_claim_contract``.
+
+    Tests and prose are not checked: they may hold deliberate negative examples and
+    migration notes.
+    """
+    from .contract import validate_claim_contract
+
+    published = _published_claim_version()
+    conflicts: dict[tuple[str, str], dict[str, Any]] = {}
+    for rel in files:
+        is_test = any(part in {"test", "tests"} or part.startswith("test_") for part in rel.parts)
+        if is_test or rel.suffix not in CONTRACT_SUFFIXES:
+            continue
+        text = _read_text(repo / rel)
+        if text is None:
+            continue
+        path = rel.as_posix()
+        for match in CLAIM_VERSION.finditer(text):
+            if match.group(0) != published:
+                issue = (
+                    f"{path} declares {match.group(0)}, which VEF does not publish "
+                    f"(current: {published})"
+                )
+                line = text.count("\n", 0, match.start()) + 1
+                conflicts.setdefault((path, issue), {"path": path, "line": line, "issue": issue})
+        if rel.suffix != ".json":
+            continue
+        try:
+            claims = _claim_documents(json.loads(text))
+        except json.JSONDecodeError:
+            continue
+        for claim in claims:
+            if claim.get("schema_version") != published:
+                continue  # already reported as an unpublished version
+            errors = validate_claim_contract(claim)
+            if errors:
+                issue = (
+                    f"{path} holds claim {claim.get('id', '?')} that fails the {published} "
+                    f"contract ({len(errors)} error(s), first: {errors[0]})"
+                )
+                conflicts.setdefault((path, issue), {"path": path, "line": 1, "issue": issue})
+    return sorted(conflicts.values(), key=lambda c: (c["path"], c["line"], c["issue"]))
 
 
 def _ref(path: str, line: int) -> dict[str, Any]:

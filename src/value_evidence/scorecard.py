@@ -98,6 +98,10 @@ def _money(value: float | None, currency: str | None = "USD") -> str:
     return f"{currency} {value:,.2f}"
 
 
+def _count(value: Any) -> str:
+    return "unknown" if value is None else f"{value:,}"
+
+
 def _cost_line(claim: dict[str, Any]) -> str:
     cost = claim["realization_cost"]
     if cost is None:
@@ -240,9 +244,10 @@ def render_markdown(portfolio: dict[str, Any], audience: str) -> str:
                 "",
                 (
                     f"AI-eligible baseline population: "
-                    f"**{usage['baseline_eligible_signals']:,}**; "
-                    f"baseline AI calls: **{usage['baseline_ai_calls']:,}**; "
-                    f"Cascade AI calls: **{usage['cascade_ai_calls']:,}**."
+                    f"**{_count(usage.get('baseline_eligible_signals'))}**; "
+                    f"baseline AI calls: **{_count(usage.get('baseline_ai_calls'))}**; "
+                    f"AI calls with {claim['product']}: "
+                    f"**{_count(usage.get('product_ai_calls'))}**."
                 ),
             ]
         engineering = claim.get("engineering_cost", {})

@@ -18,6 +18,7 @@ from jsonschema import Draft202012Validator, FormatChecker
 from .model import validate_claim
 
 CLAIM_SCHEMA = "claim.v1alpha2.json"
+DIMENSIONS_SCHEMA = "value-dimensions.v1alpha1.json"
 
 
 @cache
@@ -34,11 +35,30 @@ def _location(error: Any) -> str:
     return path or "<root>"
 
 
+def _errors(schema: str, document: Any, prefix: str = "") -> list[str]:
+    """Schema violations, located by path; ``prefix`` places a sub-document in its claim."""
+    validator = Draft202012Validator(load_schema(schema), format_checker=FormatChecker())
+    errors = sorted(validator.iter_errors(document), key=lambda e: (_location(e), e.message))
+    results = []
+    for error in errors:
+        where = _location(error)
+        if prefix:
+            where = prefix if where == "<root>" else f"{prefix}.{where}"
+        results.append(f"schema: {where}: {error.message}")
+    return results
+
+
 def schema_errors(claim: Any) -> list[str]:
-    """Return claim-contract (JSON Schema) violations, including value-eligibility rules."""
-    validator = Draft202012Validator(load_schema(CLAIM_SCHEMA), format_checker=FormatChecker())
-    errors = sorted(validator.iter_errors(claim), key=lambda e: (_location(e), e.message))
-    return [f"schema: {_location(error)}: {error.message}" for error in errors]
+    """Return claim-contract (JSON Schema) violations, including value-eligibility rules.
+
+    Value dimensions are also checked against their own published schema.
+    """
+    errors = _errors(CLAIM_SCHEMA, claim)
+    financial = claim.get("financial_model") if isinstance(claim, dict) else None
+    dimensions = financial.get("value_dimensions") if isinstance(financial, dict) else None
+    if isinstance(dimensions, list):
+        errors += _errors(DIMENSIONS_SCHEMA, dimensions, "financial_model.value_dimensions")
+    return errors
 
 
 def validate_claim_contract(claim: Any) -> list[str]:

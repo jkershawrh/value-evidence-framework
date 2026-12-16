@@ -35,6 +35,9 @@ METHOD_STRENGTH = {
 ACCEPTED_STATE = "accepted"
 EXCLUDED_STATES = frozenset({"expired", "rejected"})
 COST_TOLERANCE = Decimal("0.01")
+# The route ledger for the arm with the product. cascade_route_ledger is the legacy name
+# from the first producer and is still accepted.
+PRODUCT_LEDGER_NAMES = ("product_route_ledger", "cascade_route_ledger")
 
 REQUIRED = (
     "id",
@@ -105,10 +108,15 @@ def validate_claim(claim: dict[str, Any]) -> list[str]:
         errors.append(
             "a value_eligible claim needs at least one accepted source at medium or high confidence"
         )
-    for ledger_name in ("baseline_route_ledger", "cascade_route_ledger"):
+    for ledger_name in ("baseline_route_ledger", *PRODUCT_LEDGER_NAMES):
         ledger = claim["measurement"].get(ledger_name)
         if ledger is not None:
             errors.extend(_validate_route_ledger(ledger_name, ledger))
+    if all(name in claim["measurement"] for name in PRODUCT_LEDGER_NAMES):
+        errors.append(
+            "measurement has both product_route_ledger and its legacy alias "
+            "cascade_route_ledger; supply one"
+        )
     efforts = claim["financial_model"].get("engineering_effort", [])
     if not isinstance(efforts, list):
         errors.append("financial_model.engineering_effort must be a list")
@@ -391,8 +399,10 @@ def evaluate_claim(claim: dict[str, Any]) -> dict[str, Any]:
         dimension_cost = Decimal(0)
     total_cost = None if cost is None else cost + dimension_cost
     rating, gaps = _rating(claim, dims_evaluated, claim_confidence)
-    baseline = claim["measurement"].get("baseline_route_ledger", {})
-    cascade = claim["measurement"].get("cascade_route_ledger", {})
+    baseline = claim["measurement"].get("baseline_route_ledger") or {}
+    product = next(
+        (claim["measurement"][n] for n in PRODUCT_LEDGER_NAMES if n in claim["measurement"]), {}
+    )
 
     result: dict[str, Any] = {
         "id": claim["id"],
@@ -419,8 +429,11 @@ def evaluate_claim(claim: dict[str, Any]) -> dict[str, Any]:
         "ai_usage": {
             "baseline_eligible_signals": baseline.get("ai_eligible_signals"),
             "baseline_ai_calls": baseline.get("actual_ai_calls"),
-            "cascade_eligible_signals": cascade.get("ai_eligible_signals"),
-            "cascade_ai_calls": cascade.get("actual_ai_calls"),
+            "product_eligible_signals": product.get("ai_eligible_signals"),
+            "product_ai_calls": product.get("actual_ai_calls"),
+            # Deprecated aliases of the two product_* fields, kept for 0.2 consumers.
+            "cascade_eligible_signals": product.get("ai_eligible_signals"),
+            "cascade_ai_calls": product.get("actual_ai_calls"),
             "avoided_inference_cost": claim["measurement"].get("raw_inference_cost_avoided_usd"),
         },
         "engineering_cost": {

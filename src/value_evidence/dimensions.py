@@ -204,11 +204,16 @@ def _missing(
     }
 
 
-def _require_positive(inputs: dict, key: str, errors: list[str]) -> None:
+def _is_number(value: Any) -> bool:
+    """A finite JSON number. Booleans are not numbers, although Python treats them as ints."""
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+
+
+def _require_non_negative(inputs: dict, key: str, errors: list[str]) -> None:
     val = inputs.get(key)
     if val is None:
         errors.append(f"inputs.{key} is required")
-    elif not isinstance(val, (int, float)) or val < 0:
+    elif not _is_number(val) or val < 0:
         errors.append(f"inputs.{key} must be a non-negative number")
 
 
@@ -221,10 +226,10 @@ class InferenceCostAvoided(ValueDimension):
     def validate_inputs(inputs: dict[str, Any]) -> list[str]:
         errors: list[str] = []
         if "observed_cost_difference_usd" in inputs:
-            _require_positive(inputs, "observed_cost_difference_usd", errors)
+            _require_non_negative(inputs, "observed_cost_difference_usd", errors)
         else:
-            _require_positive(inputs, "calls_avoided", errors)
-            _require_positive(inputs, "cost_per_call_usd", errors)
+            _require_non_negative(inputs, "calls_avoided", errors)
+            _require_non_negative(inputs, "cost_per_call_usd", errors)
         return errors
 
     @staticmethod
@@ -247,12 +252,12 @@ class InfrastructureCostAvoided(ValueDimension):
         errors: list[str] = []
         mode = inputs.get("mode", "on_prem")
         if mode == "cloud":
-            _require_positive(inputs, "tokens_avoided", errors)
-            _require_positive(inputs, "cloud_cost_per_1k_input_tokens_usd", errors)
+            _require_non_negative(inputs, "tokens_avoided", errors)
+            _require_non_negative(inputs, "cloud_cost_per_1k_input_tokens_usd", errors)
         elif mode == "on_prem":
-            _require_positive(inputs, "units_avoided", errors)
-            _require_positive(inputs, "hardware_cost_per_unit_usd", errors)
-            _require_positive(inputs, "power_watts", errors)
+            _require_non_negative(inputs, "units_avoided", errors)
+            _require_non_negative(inputs, "hardware_cost_per_unit_usd", errors)
+            _require_non_negative(inputs, "power_watts", errors)
         else:
             errors.append("inputs.mode must be 'on_prem' or 'cloud'")
         return errors
@@ -320,7 +325,7 @@ class HumanOperationalCostAvoided(ValueDimension):
     @staticmethod
     def validate_inputs(inputs: dict[str, Any]) -> list[str]:
         errors: list[str] = []
-        _require_positive(inputs, "signals_not_requiring_human_review", errors)
+        _require_non_negative(inputs, "signals_not_requiring_human_review", errors)
         return errors
 
     @staticmethod
@@ -364,16 +369,12 @@ class IncidentResponseValue(ValueDimension):
     @staticmethod
     def validate_inputs(inputs: dict[str, Any]) -> list[str]:
         errors: list[str] = []
-        _require_positive(inputs, "incident_count", errors)
-        _require_positive(inputs, "improved_mttr_minutes", errors)
-        _require_positive(inputs, "cost_per_minute_of_incident_usd", errors)
+        _require_non_negative(inputs, "incident_count", errors)
+        _require_non_negative(inputs, "improved_mttr_minutes", errors)
+        _require_non_negative(inputs, "cost_per_minute_of_incident_usd", errors)
         baseline = inputs.get("baseline_mttr_minutes")
         improved = inputs.get("improved_mttr_minutes")
-        if (
-            isinstance(baseline, (int, float))
-            and isinstance(improved, (int, float))
-            and improved > baseline
-        ):
+        if _is_number(baseline) and _is_number(improved) and improved > baseline:
             errors.append("improved_mttr_minutes must be <= baseline_mttr_minutes")
         return errors
 
@@ -411,7 +412,7 @@ class DownstreamBusinessImpact(ValueDimension):
                 has_any = True
                 for k in pair:
                     if k in inputs:
-                        _require_positive(inputs, k, errors)
+                        _require_non_negative(inputs, k, errors)
         if not has_any:
             errors.append(
                 "downstream_business_impact requires at least one impact pair "
@@ -464,7 +465,7 @@ class OrganizationalKnowledgeValue(ValueDimension):
         ):
             if key in inputs:
                 has_any = True
-                _require_positive(inputs, key, errors)
+                _require_non_negative(inputs, key, errors)
         if not has_any:
             errors.append(
                 "organizational_knowledge_value requires at least one of: "
@@ -482,9 +483,9 @@ class OrganizationalKnowledgeValue(ValueDimension):
             "knowledge_retention_factor",
         ):
             if optional in inputs:
-                _require_positive(inputs, optional, errors)
+                _require_non_negative(inputs, optional, errors)
         kr = inputs.get("knowledge_retention_factor")
-        if kr is not None and (not isinstance(kr, (int, float)) or not 0 <= kr <= 1):
+        if kr is not None and (not _is_number(kr) or not 0 <= kr <= 1):
             errors.append("inputs.knowledge_retention_factor must be between 0 and 1")
         return errors
 
@@ -617,24 +618,20 @@ class HumanCostOfOwnership(ValueDimension):
     @staticmethod
     def validate_inputs(inputs: dict[str, Any]) -> list[str]:
         errors: list[str] = []
-        _require_positive(inputs, "fte_displaced", errors)
-        _require_positive(inputs, "annual_loaded_cost_per_fte_usd", errors)
+        _require_non_negative(inputs, "fte_displaced", errors)
+        _require_non_negative(inputs, "annual_loaded_cost_per_fte_usd", errors)
         headcount = inputs.get("current_headcount_in_function")
         if headcount is not None:
-            if not isinstance(headcount, (int, float)) or headcount < 1:
+            if not _is_number(headcount) or headcount < 1:
                 errors.append("inputs.current_headcount_in_function must be >= 1")
             fte = inputs.get("fte_displaced")
-            if (
-                isinstance(fte, (int, float))
-                and isinstance(headcount, (int, float))
-                and fte > headcount
-            ):
+            if _is_number(fte) and _is_number(headcount) and fte > headcount:
                 errors.append("inputs.fte_displaced cannot exceed current_headcount_in_function")
         tr = inputs.get("attrition_risk")
-        if tr is not None and (not isinstance(tr, (int, float)) or not 0 <= tr <= 1):
+        if tr is not None and (not _is_number(tr) or not 0 <= tr <= 1):
             errors.append("inputs.attrition_risk must be between 0 and 1")
         pl = inputs.get("productivity_loss_during_transition")
-        if pl is not None and (not isinstance(pl, (int, float)) or not 0 <= pl <= 1):
+        if pl is not None and (not _is_number(pl) or not 0 <= pl <= 1):
             errors.append("inputs.productivity_loss_during_transition must be between 0 and 1")
         pathway = inputs.get("reskilling_pathway")
         if pathway is not None and not isinstance(pathway, list):
@@ -714,7 +711,7 @@ class HumanCostOfOwnership(ValueDimension):
         """Fraction of the function's workforce affected by displacement."""
         headcount = inputs.get("current_headcount_in_function")
         fte = inputs.get("fte_displaced")
-        if headcount and fte and isinstance(headcount, (int, float)):
+        if headcount and fte and _is_number(headcount):
             return round(float(fte) / float(headcount), 4)
         return None
 
@@ -748,12 +745,7 @@ def calculate_dimension(data: dict[str, Any]) -> float:
 
 def valid_period_days(value: Any) -> bool:
     """A claim period is a positive, finite number of days."""
-    return (
-        isinstance(value, (int, float))
-        and not isinstance(value, bool)
-        and math.isfinite(value)
-        and value > 0
-    )
+    return _is_number(value) and value > 0
 
 
 def validate_dimensions(dimensions: list[dict[str, Any]], period_days: Any = None) -> list[str]:

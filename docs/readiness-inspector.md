@@ -22,6 +22,10 @@ mentioned:
 - **Contracts and tests:** CDD-001 also accepts calls and imports (a module's own name counts,
   so `value_evidence.py` is a `value_evidence` contract). TDD-001 terms must appear in test
   function names.
+- **Contract conformance:** CDD-001 is downgraded to partial, with `contract_conflicts` listing
+  why, when production code, contract schemas or configuration declare a `vef.claim.*` version
+  that VEF does not publish, or when a tracked claim document fails the published contract.
+  Tests and prose are not checked, so negative examples and migration notes are safe.
 
 Bare variable names, lists of field-name strings, comments, docstrings and file names do not
 count. Each rule must be satisfied by one production file, so its terms form a single contract.

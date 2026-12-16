@@ -26,16 +26,7 @@
       },
       "inputs": {
         "type": "object",
-        "description": "Dimension-specific inputs. Schema varies by dimension type.",
-        "oneOf": [
-          { "$ref": "#/$defs/inference_cost_avoided_inputs" },
-          { "$ref": "#/$defs/infrastructure_cost_avoided_inputs" },
-          { "$ref": "#/$defs/human_operational_cost_avoided_inputs" },
-          { "$ref": "#/$defs/incident_response_value_inputs" },
-          { "$ref": "#/$defs/downstream_business_impact_inputs" },
-          { "$ref": "#/$defs/organizational_knowledge_value_inputs" },
-          { "$ref": "#/$defs/human_cost_of_ownership_inputs" }
-        ]
+        "description": "Dimension-specific inputs, selected by the dimension type (see allOf below)."
       },
       "source": {
         "type": "string",
@@ -49,13 +40,32 @@
         "enum": ["observed", "estimated", "industry_benchmark"]
       }
     },
-    "additionalProperties": false
+    "patternProperties": {
+      "^_": {"description": "Free-form annotations such as _notes; ignored by calculations."}
+    },
+    "additionalProperties": false,
+    "allOf": [
+      {"if": {"properties": {"dimension": {"const": "inference_cost_avoided"}}},
+       "then": {"properties": {"inputs": {"$ref": "#/$defs/inference_cost_avoided_inputs"}}}},
+      {"if": {"properties": {"dimension": {"const": "infrastructure_cost_avoided"}}},
+       "then": {"properties": {"inputs": {"$ref": "#/$defs/infrastructure_cost_avoided_inputs"}}}},
+      {"if": {"properties": {"dimension": {"const": "human_operational_cost_avoided"}}},
+       "then": {"properties": {"inputs": {"$ref": "#/$defs/human_operational_cost_avoided_inputs"}}}},
+      {"if": {"properties": {"dimension": {"const": "incident_response_value"}}},
+       "then": {"properties": {"inputs": {"$ref": "#/$defs/incident_response_value_inputs"}}}},
+      {"if": {"properties": {"dimension": {"const": "downstream_business_impact"}}},
+       "then": {"properties": {"inputs": {"$ref": "#/$defs/downstream_business_impact_inputs"}}}},
+      {"if": {"properties": {"dimension": {"const": "organizational_knowledge_value"}}},
+       "then": {"properties": {"inputs": {"$ref": "#/$defs/organizational_knowledge_value_inputs"}}}},
+      {"if": {"properties": {"dimension": {"const": "human_cost_of_ownership"}}},
+       "then": {"properties": {"inputs": {"$ref": "#/$defs/human_cost_of_ownership_inputs"}}}}
+    ]
   },
   "$defs": {
     "inference_cost_avoided_inputs": {
       "type": "object",
       "description": "Model inference calls that did not happen.",
-      "oneOf": [
+      "anyOf": [
         {
           "required": ["observed_cost_difference_usd"],
           "properties": {
@@ -84,7 +94,10 @@
         "amortization_years": { "type": "number", "minimum": 1 },
         "tokens_avoided": { "type": "number", "minimum": 0 },
         "cloud_cost_per_1k_input_tokens_usd": { "type": "number", "minimum": 0 }
-      }
+      },
+      "if": {"properties": {"mode": {"const": "cloud"}}, "required": ["mode"]},
+      "then": {"required": ["tokens_avoided", "cloud_cost_per_1k_input_tokens_usd"]},
+      "else": {"required": ["units_avoided", "hardware_cost_per_unit_usd", "power_watts"]}
     },
     "human_operational_cost_avoided_inputs": {
       "type": "object",
@@ -119,7 +132,12 @@
         "hours_preserved": { "type": "number", "minimum": 0 },
         "support_ticket_cost_usd": { "type": "number", "minimum": 0 },
         "tickets_avoided": { "type": "number", "minimum": 0 }
-      }
+      },
+      "anyOf": [
+        {"required": ["sla_penalty_per_breach_usd", "breaches_avoided"]},
+        {"required": ["user_productivity_cost_per_hour_usd", "hours_preserved"]},
+        {"required": ["support_ticket_cost_usd", "tickets_avoided"]}
+      ]
     },
     "organizational_knowledge_value_inputs": {
       "type": "object",
@@ -135,11 +153,16 @@
         "knowledge_consumers": { "type": "number", "minimum": 0, "description": "Number of people across all functions who benefit from the knowledge system." },
         "annual_departure_rate": { "type": "number", "minimum": 0, "maximum": 1, "description": "Annual voluntary turnover rate. Default 0.13 (BLS 2024)." },
         "knowledge_loss_per_departure_usd": { "type": "number", "minimum": 0, "description": "Estimated institutional knowledge cost lost per departing employee. Default $50,000." },
-        "knowledge_retention_factor": { "type": "number", "minimum": 0, "maximum": 1, "description": "Fraction of knowledge loss prevented by the system (0 = none, 1 = all). No default — must be estimated per deployment." },
+        "knowledge_retention_factor": { "type": "number", "minimum": 0, "maximum": 1, "description": "Fraction of knowledge loss prevented by the system (0 = none, 1 = all). Default 0.50 (a VEF assumption, recorded in applied_defaults when used)." },
         "memories_formed": { "type": "number", "minimum": 0, "description": "Portfolio indicator — total memories formed in the period. Not directly costed." },
         "causal_links_discovered": { "type": "number", "minimum": 0, "description": "Portfolio indicator — cross-domain causal links discovered. Not directly costed." },
         "knowledge_domains": { "type": "array", "items": { "type": "string" }, "description": "Which domains feed the knowledge system (e.g. kubernetes, aap, jira, confluence)." }
-      }
+      },
+      "anyOf": [
+        {"required": ["decisions_informed_per_period"]},
+        {"required": ["new_hires_per_year"]},
+        {"required": ["knowledge_consumers"]}
+      ]
     },
     "human_cost_of_ownership_inputs": {
       "type": "object",

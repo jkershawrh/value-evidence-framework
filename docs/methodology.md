@@ -177,14 +177,19 @@ claims closed; an unknown realization cost is recorded as `realization_cost: nul
 
 ### Schema
 
-The `value_dimensions` array is validated against
-[schemas/value-dimensions.v1alpha1.json](../schemas/value-dimensions.v1alpha1.json).
+`vef validate` checks the `value_dimensions` array against
+[schemas/value-dimensions.v1alpha1.json](../schemas/value-dimensions.v1alpha1.json), which selects
+each line's input rules by its `dimension` type, and against the kernel's own input checks.
+Fields beginning with `_` (such as `_notes`) are allowed and ignored. Booleans and non-finite
+numbers are never accepted as numeric inputs.
 
 ## Shared route and effort evidence
 
 Compression is not an economic measure. Products may publish a route ledger that partitions the
 observed population into terminal outcomes and identifies AI eligibility, actual calls, tokens,
 runtime, and cost. An `unknown` route is valid and must not be silently counted as avoided AI.
+Ledgers go in `measurement.baseline_route_ledger` and `measurement.product_route_ledger`;
+`cascade_route_ledger` is accepted as a legacy name for the product ledger.
 
 Products may also publish initial and recurring engineering effort by activity, role category,
 hours, loaded rate, and source. Realization cost must include those costs: a claim whose
