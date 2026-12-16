@@ -7,8 +7,8 @@
 # JSON snapshots that feed into soak-to-claim.py to generate a VEF claim.
 #
 # Usage:
-#   export CASCADE_K8S_URL=https://cascade-k8s-cascade-compression.apps.ocpv-infra01.dal12.infra.demo.redhat.com
-#   export CASCADE_MEMORY_URL=https://cascade-memory-cascade-compression.apps.ocpv-infra01.dal12.infra.demo.redhat.com
+#   export CASCADE_K8S_URL=https://cascade-k8s.apps.cluster.example.com
+#   export CASCADE_MEMORY_URL=https://cascade-memory.apps.cluster.example.com
 #
 #   # At soak start:
 #   ./scripts/soak-collect.sh start

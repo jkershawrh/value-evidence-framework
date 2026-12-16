@@ -8,6 +8,14 @@ from value_evidence.model import evaluate_claim, validate_claim
 
 INFRA = {"units_avoided": 1, "hardware_cost_per_unit_usd": 36500, "power_watts": 0}
 HCO = {"fte_displaced": 1, "annual_loaded_cost_per_fte_usd": 100000}
+SOURCE = {
+    "id": "s",
+    "kind": "product_telemetry",
+    "uri": "file://runs/s.json",
+    "retrieved_at": "2026-12-01T00:00:00Z",
+    "confidence": "high",
+    "validation_state": "accepted",
+}
 
 
 def dim(kind, inputs, confidence="high", basis="observed"):
@@ -38,7 +46,13 @@ def claim(dimensions, gross, period_days=1, confidence="high", share=1.0, cost=0
         "counterfactual": {"method": "matched_control", "expected_without_product": 2},
         "attribution": {"product_share": share, "competing_factors": ["other"]},
         "financial_model": financial,
-        "evidence": {"confidence": confidence, "sources": ["s"], "reproducible": True},
+        "evidence": {
+            "confidence": confidence,
+            "sources": [dict(SOURCE)],
+            "reproducible": True,
+            "validation_state": "accepted",
+            "value_eligible": True,
+        },
         "realization_cost": cost,
     }
 
@@ -166,7 +180,7 @@ def test_low_confidence_dimension_is_a_gap():
 
 
 def test_observed_high_confidence_dimensions_can_be_green():
-    assert evaluate_claim(claim([observed(50)], 50))["rating"] == "green"
+    assert evaluate_claim(claim([observed(50)], 50, cost=10))["rating"] == "green"
 
 
 # --- human cost is a cost -------------------------------------------------------

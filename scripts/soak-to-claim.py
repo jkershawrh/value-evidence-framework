@@ -5,16 +5,19 @@ Usage:
     python scripts/soak-to-claim.py \\
         --start soak-data/snapshot-start-*.json \\
         --end   soak-data/snapshot-end-*.json \\
-        [--output examples/cascade-soak-72h.json]
+        [--output ../private-claims/cascade-soak-72h.json]
+
+Write real soak claims outside this public repository: see SECURITY-DATA.md.
 
 Reads the two JSON snapshots produced by soak-collect.sh and builds a
 VEF claim with observed data wherever possible, falling back to the
 pilot estimates for dimensions that need manual input.
 
-The output always conforms to vef.claim.v1alpha2. The contract has no way to
-say "unknown", so a missing input takes the contract's most conservative value
-(gross 0, product_share 0, realization_cost 0, counterfactual "assertion") and
-is listed in the claim's ``_unknowns``. Any unknown also keeps confidence at
+The output always conforms to vef.claim.v1alpha2. An unknown realization cost is
+recorded as null, which the contract allows and which fails closed (no net value,
+never green). Other missing inputs take the contract's most conservative value
+(gross 0, product_share 0, counterfactual "assertion"). Every unknown is listed in
+the claim's ``_unknowns``. Any unknown also keeps confidence at
 "unverified", so these placeholders contribute nothing to confidence-adjusted
 value. The script never marks a claim value-eligible: acceptance is a human
 review step, so a draft is at most a "candidate" ready for that review.
@@ -347,7 +350,7 @@ def build_claim(start: dict, end: dict) -> dict:
     if realization_cost is None:
         unknowns.append(
             "realization_cost: engineering effort or other realization cost is incomplete; "
-            "recorded as 0"
+            "recorded as null"
         )
     if method_supplied is None:
         unknowns.append(
@@ -421,7 +424,7 @@ def build_claim(start: dict, end: dict) -> dict:
             {
                 "id": "cascade.full-business-impact",
                 "product": "cascade-compression",
-                "outcome_id": f"rhpds-via-infra01-soak:{period}",
+                "outcome_id": f"cascade-soak:{period}",
                 "schema_version": "vef.claim.v1alpha2",
                 "value_type": "cost_avoidance"
                 if avoided_cost is not None
@@ -484,7 +487,7 @@ def build_claim(start: dict, end: dict) -> dict:
                         ),
                     },
                 },
-                "realization_cost": realization_cost if realization_cost is not None else 0,
+                "realization_cost": realization_cost,
                 "_unknowns": unknowns,
             }
         ],

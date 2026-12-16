@@ -14,5 +14,10 @@ Before committing:
    deployment data unless explicitly approved for publication.
 6. Run secret scanning and tests before pushing to `main`.
 
+`tests/test_data_policy.py` runs in CI. It fails on internal hostnames, cluster names, local home
+paths, private keys and tokens in any tracked file, and on any example without a top-level
+`_synthetic` label. It checks the working tree, not history. Real claims belong in private
+storage outside this repository.
+
 `.gitignore` is a guardrail, not proof that content is safe. Already-tracked files bypass ignore
 rules and require explicit review.

@@ -1,5 +1,25 @@
 from value_evidence.model import evaluate_claim, evaluate_portfolio, validate_claim
 
+ACCEPTED_SOURCE = {
+    "id": "telemetry",
+    "kind": "product_telemetry",
+    "uri": "file://runs/telemetry.json",
+    "retrieved_at": "2026-12-01T00:00:00Z",
+    "confidence": "high",
+    "validation_state": "accepted",
+}
+
+
+def accepted_evidence(confidence="high"):
+    """Evidence for an accepted, value-eligible (decision-grade) claim."""
+    return {
+        "confidence": confidence,
+        "sources": [dict(ACCEPTED_SOURCE)],
+        "reproducible": True,
+        "validation_state": "accepted",
+        "value_eligible": True,
+    }
+
 
 def claim(**overrides):
     value = {
@@ -11,7 +31,7 @@ def claim(**overrides):
         "counterfactual": {"method": "matched_control", "expected_without_product": 30},
         "attribution": {"product_share": 0.5, "competing_factors": ["training"]},
         "financial_model": {"gross_value": 1000, "currency": "USD", "customer_validated": True},
-        "evidence": {"confidence": "high", "sources": ["telemetry"], "reproducible": True},
+        "evidence": accepted_evidence(),
         "realization_cost": 100,
     }
     value.update(overrides)
@@ -56,7 +76,7 @@ def test_weak_counterfactual_cannot_be_green():
 
 
 def test_route_and_effort_evidence_are_validated_and_projected():
-    detailed = claim()
+    detailed = claim(realization_cost=250)
     route = {
         "total_signals": 10,
         "ai_eligible_signals": 6,

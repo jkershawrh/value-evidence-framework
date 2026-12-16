@@ -73,6 +73,10 @@ DIMENSION_DEFAULTS: dict[str, dict[str, Any]] = {
         },
     },
     "organizational_knowledge_value": {
+        "loaded_hourly_rate_usd": {
+            "value": 85.0,
+            "source": "blended SRE/platform-eng rate, Gartner 2024 (same as human operations)",
+        },
         "avg_decision_time_saved_minutes": {
             "value": 15.0,
             "source": "McKinsey knowledge worker productivity — avg time to find "
@@ -81,6 +85,14 @@ DIMENSION_DEFAULTS: dict[str, dict[str, Any]] = {
         "onboarding_weeks_baseline": {
             "value": 12.0,
             "source": "SHRM 2024 — median time to full productivity for technical roles",
+        },
+        "onboarding_weeks_reduction_fraction": {
+            "value": 0.25,
+            "source": "VEF assumption — onboarding shortened by 25% of the baseline weeks",
+        },
+        "new_hire_loaded_cost_per_week_usd": {
+            "value": 3400.0,
+            "source": "VEF assumption — $85/hour blended rate x 40 hours",
         },
         "knowledge_loss_per_departure_usd": {
             "value": 50000.0,
@@ -91,6 +103,11 @@ DIMENSION_DEFAULTS: dict[str, dict[str, Any]] = {
             "value": 0.13,
             "source": "Bureau of Labor Statistics 2024 — professional/technical "
             "voluntary turnover rate",
+        },
+        "knowledge_retention_factor": {
+            "value": 0.50,
+            "source": "VEF assumption — half of a departing person's institutional "
+            "knowledge is captured",
         },
     },
     "human_cost_of_ownership": {
@@ -163,11 +180,28 @@ class ValueDimension(ABC):
         return False
 
     @classmethod
+    def defaults_applied(cls, inputs: dict[str, Any]) -> dict[str, dict[str, Any]]:
+        """Return the benchmark defaults this calculation used in place of missing inputs."""
+        return _missing(DIMENSION_DEFAULTS.get(cls.dimension, {}), inputs)
+
+    @classmethod
     def calculate_for_period(
         cls, inputs: dict[str, Any], period_days: float | None
     ) -> tuple[float, str]:
         """Return (value for the claim period, how the period was applied)."""
         return cls.calculate(inputs), "counted over the claim window"
+
+
+def _missing(
+    defaults: dict[str, dict[str, Any]], inputs: dict[str, Any], keys: Any = None
+) -> dict[str, dict[str, Any]]:
+    """Defaults (value and source) for the given keys that the inputs do not supply."""
+    wanted = defaults if keys is None else keys
+    return {
+        key: {"value": defaults[key]["value"], "source": defaults[key]["source"]}
+        for key in wanted
+        if key not in inputs
+    }
 
 
 def _require_positive(inputs: dict, key: str, errors: list[str]) -> None:
@@ -258,6 +292,12 @@ class InfrastructureCostAvoided(ValueDimension):
     @classmethod
     def needs_period(cls, inputs: dict[str, Any]) -> bool:
         return inputs.get("mode", "on_prem") == "on_prem"
+
+    @classmethod
+    def defaults_applied(cls, inputs: dict[str, Any]) -> dict[str, dict[str, Any]]:
+        if not cls.needs_period(inputs):
+            return {}
+        return super().defaults_applied(inputs)
 
     @classmethod
     def calculate_for_period(
@@ -458,6 +498,32 @@ class OrganizationalKnowledgeValue(ValueDimension):
         return bool(inputs.get("new_hires_per_year") or inputs.get("knowledge_consumers"))
 
     @classmethod
+    def defaults_applied(cls, inputs: dict[str, Any]) -> dict[str, dict[str, Any]]:
+        defaults = DIMENSION_DEFAULTS[cls.dimension]
+        applied: dict[str, dict[str, Any]] = {}
+        if inputs.get("decisions_informed_per_period"):
+            applied |= _missing(
+                defaults, inputs, ("avg_decision_time_saved_minutes", "loaded_hourly_rate_usd")
+            )
+        if inputs.get("new_hires_per_year"):
+            applied |= _missing(
+                defaults, inputs, ("onboarding_weeks_baseline", "new_hire_loaded_cost_per_week_usd")
+            )
+            if "onboarding_weeks_reduction" not in inputs:
+                applied |= _missing(defaults, inputs, ("onboarding_weeks_reduction_fraction",))
+        if inputs.get("knowledge_consumers"):
+            applied |= _missing(
+                defaults,
+                inputs,
+                (
+                    "annual_departure_rate",
+                    "knowledge_loss_per_departure_usd",
+                    "knowledge_retention_factor",
+                ),
+            )
+        return applied
+
+    @classmethod
     def calculate_for_period(
         cls, inputs: dict[str, Any], period_days: float | None
     ) -> tuple[float, str]:
@@ -485,7 +551,9 @@ class OrganizationalKnowledgeValue(ValueDimension):
                     defaults["avg_decision_time_saved_minutes"]["value"],
                 )
             )
-            rate = float(inputs.get("loaded_hourly_rate_usd", 85.0))
+            rate = float(
+                inputs.get("loaded_hourly_rate_usd", defaults["loaded_hourly_rate_usd"]["value"])
+            )
             total += decisions * time_saved * rate / 60
 
         new_hires = float(inputs.get("new_hires_per_year", 0))
@@ -496,8 +564,14 @@ class OrganizationalKnowledgeValue(ValueDimension):
                     defaults["onboarding_weeks_baseline"]["value"],
                 )
             )
-            reduction = float(inputs.get("onboarding_weeks_reduction", baseline_weeks * 0.25))
-            weekly_cost = float(inputs.get("new_hire_loaded_cost_per_week_usd", 85.0 * 40))
+            fraction = defaults["onboarding_weeks_reduction_fraction"]["value"]
+            reduction = float(inputs.get("onboarding_weeks_reduction", baseline_weeks * fraction))
+            weekly_cost = float(
+                inputs.get(
+                    "new_hire_loaded_cost_per_week_usd",
+                    defaults["new_hire_loaded_cost_per_week_usd"]["value"],
+                )
+            )
             daily += new_hires * reduction * weekly_cost / 365
 
         consumers = float(inputs.get("knowledge_consumers", 0))
@@ -514,7 +588,12 @@ class OrganizationalKnowledgeValue(ValueDimension):
                     defaults["knowledge_loss_per_departure_usd"]["value"],
                 )
             )
-            retention = float(inputs.get("knowledge_retention_factor", 0.50))
+            retention = float(
+                inputs.get(
+                    "knowledge_retention_factor",
+                    defaults["knowledge_retention_factor"]["value"],
+                )
+            )
             departures_per_day = consumers * departure_rate / 365
             daily += departures_per_day * loss_per_departure * retention
 
@@ -714,6 +793,22 @@ def is_cost_dimension(dim_type: str) -> bool:
     return cls.is_cost if cls else False
 
 
+def applied_evidence_basis(dimension: str, stated: str, applied_defaults: dict[str, Any]) -> str:
+    """The basis a line has earned, which may be weaker than the one stated.
+
+    A line computed with any benchmark default is ``industry_benchmark`` whatever the
+    producer said; downstream business impact has no measured form in this contract
+    and is always at most ``estimated``.
+    """
+    if stated != "observed":
+        return stated
+    if applied_defaults:
+        return "industry_benchmark"
+    if dimension == "downstream_business_impact":
+        return "estimated"
+    return stated
+
+
 def evaluate_dimensions(
     dimensions: list[dict[str, Any]], period_days: float | None = None
 ) -> list[dict[str, Any]]:
@@ -726,6 +821,7 @@ def evaluate_dimensions(
                 f"{dim['dimension']} needs a positive period_days to scale it to the claim period"
             )
         value, period_basis = cls.calculate_for_period(dim["inputs"], period_days)
+        applied = cls.defaults_applied(dim["inputs"])
         entry: dict[str, Any] = {
             "dimension": dim["dimension"],
             "value_usd": value,
@@ -733,7 +829,11 @@ def evaluate_dimensions(
             "inputs": dim["inputs"],
             "source": dim["source"],
             "confidence": dim["confidence"],
-            "evidence_basis": dim["evidence_basis"],
+            "stated_evidence_basis": dim["evidence_basis"],
+            "evidence_basis": applied_evidence_basis(
+                dim["dimension"], dim["evidence_basis"], applied
+            ),
+            "applied_defaults": applied,
         }
         if is_cost_dimension(dim["dimension"]):
             entry["is_cost"] = True

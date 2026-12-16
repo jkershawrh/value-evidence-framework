@@ -42,6 +42,12 @@ A green claim requires high-confidence evidence, a matched or stronger counterfa
 customer-validated financial inputs, reproducibility, and recorded competing factors. Amber is
 directional with limited gaps. Red means the value hypothesis is useful but not decision-grade.
 
+Only an accepted, value-eligible claim is decision-grade. It alone can be green and it alone is
+counted in portfolio totals; other claims are directional and reported separately, and expired
+or rejected claims are always red and excluded. A claim also stays out of green while its
+realization cost is unknown, zero, or marked not fully loaded
+(`realization_cost_detail.fully_loaded: false`).
+
 ## Cost-plus test
 
 The internal scorecard compares confidence-adjusted value with fully loaded realization cost.
@@ -85,7 +91,8 @@ modes. Sensible defaults from industry benchmarks (US EIA power rates, Uptime In
 are applied when inputs are not provided.
 
 Benchmark defaults support hypothesis exploration and sensitivity analysis only. They remain
-distinguishable from observed and customer-validated inputs and cannot make a claim decision-grade.
+distinguishable from observed and customer-validated inputs and cannot make a claim decision-grade:
+a line computed with any default is reported as `industry_benchmark`, whatever basis was stated.
 
 **Human operational cost avoided.** Engineer time not spent triaging, investigating, and acting
 on signals. This is often the largest real-world cost for operational products. Defaults to
@@ -158,11 +165,13 @@ grounded in measurement versus assumption.
 
 Every default value has a named source (e.g. "PagerDuty State of Digital Operations 2024",
 "Gartner IT operations benchmark"). When a product omits an optional input and the framework
-applies a default, the source is preserved in the dimension output. No default is silent.
+applies a default, the value and its source are recorded in the line's `applied_defaults`, the
+stated basis is kept as `stated_evidence_basis`, and the Red Hat scorecard lists every default.
+No default is silent.
 
 Defaults must never replace a missing product-specific counterfactual, actual AI participation,
 customer financial input, or realization cost. Those omissions remain `unknown` and fail financial
-claims closed.
+claims closed; an unknown realization cost is recorded as `realization_cost: null`.
 
 ### Schema
 
@@ -176,6 +185,7 @@ observed population into terminal outcomes and identifies AI eligibility, actual
 runtime, and cost. An `unknown` route is valid and must not be silently counted as avoided AI.
 
 Products may also publish initial and recurring engineering effort by activity, role category,
-hours, loaded rate, and source. VEF includes those costs in realization cost and exposes them in
-both scorecards. Raw time records stay with the product or customer; the portable claim contains
+hours, loaded rate, and source. Realization cost must include those costs: a claim whose
+realization cost is less than the total of its effort rows is rejected. The scorecards show the
+effort total. Raw time records stay with the product or customer; the portable claim contains
 only the auditable aggregates needed for value analysis.

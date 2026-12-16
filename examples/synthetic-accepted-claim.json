@@ -1,0 +1,80 @@
+{
+  "_synthetic": "SYNTHETIC: illustrative fixture for the public repository. Not a measured result, not customer data.",
+  "claims": [
+    {
+      "schema_version": "vef.claim.v1alpha2",
+      "id": "example.tickets-deflected",
+      "product": "example-product",
+      "outcome_id": "example-support-ticket-deflection",
+      "value_type": "cost_avoidance",
+      "measurement": {
+        "observed": 1200,
+        "unit": "support_tickets_avoided",
+        "period": "2026-11-01/2026-11-30"
+      },
+      "counterfactual": {
+        "method": "matched_control",
+        "expected_without_product": 4000,
+        "note": "Matched control region without the product over the same month."
+      },
+      "attribution": {
+        "product_share": 0.8,
+        "competing_factors": [
+          "seasonal demand",
+          "a knowledge-base refresh in the same month"
+        ]
+      },
+      "financial_model": {
+        "gross_value": 30000,
+        "currency": "USD",
+        "customer_validated": true,
+        "period_days": 30,
+        "engineering_effort": [
+          {
+            "lifecycle": "initial",
+            "activity": "integration",
+            "role_category": "engineering",
+            "hours": 40,
+            "loaded_rate_usd": 120
+          },
+          {
+            "lifecycle": "recurring",
+            "activity": "operations",
+            "role_category": "operations",
+            "hours": 10,
+            "loaded_rate_usd": 100
+          }
+        ]
+      },
+      "evidence": {
+        "confidence": "high",
+        "reproducible": true,
+        "validation_state": "accepted",
+        "value_eligible": true,
+        "sources": [
+          {
+            "id": "example-telemetry",
+            "kind": "product_telemetry",
+            "uri": "file://example/telemetry/2026-11.json",
+            "content_sha256": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+            "retrieved_at": "2026-12-01T00:00:00Z",
+            "confidence": "high",
+            "validation_state": "accepted",
+            "transformation": "tickets per region, treatment vs matched control"
+          },
+          {
+            "id": "example-finance",
+            "kind": "finance_input",
+            "uri": "file://example/finance/cost-per-ticket.json",
+            "content_sha256": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+            "retrieved_at": "2026-12-01T00:00:00Z",
+            "confidence": "high",
+            "validation_state": "accepted",
+            "transformation": "customer finance: $25 fully loaded cost per ticket"
+          }
+        ]
+      },
+      "realization_cost": 6000
+    }
+  ]
+}

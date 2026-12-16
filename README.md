@@ -31,10 +31,14 @@ vef inspect /path/to/product --format markdown --output readiness.md
 python -m value_evidence.cli validate examples/claims.json
 python -m value_evidence.cli score examples/claims.json --audience customer
 python -m value_evidence.cli score examples/claims.json --audience red-hat
+python -m value_evidence.cli score examples/synthetic-accepted-claim.json --audience red-hat
 ```
 
-The examples are deliberately incomplete and therefore score red/amber. They are research
-backlog examples, not assertions of realized customer ROI.
+Every example is synthetic ([data policy](SECURITY-DATA.md)). `examples/claims.json` is a
+research backlog: none of its claims is accepted, so its portfolio totals count $0 and each claim
+shows as directional or excluded. `synthetic-accepted-claim.json` shows the one shape that counts:
+an accepted, value-eligible claim with a recorded cost. `synthetic-value-dimensions-claim.json`
+shows value lines, recorded benchmark defaults, human cost of ownership and an unknown cost.
 
 ## Core invariants
 
@@ -45,6 +49,7 @@ backlog examples, not assertions of realized customer ROI.
 5. Customer inputs, benchmarks, and product telemetry remain distinguishable.
 6. A historical test result is not current deployment evidence.
 7. Scorecards expose assumptions and missing evidence alongside results.
+8. Only accepted, value-eligible claims are counted in totals; everything else is directional.
 
 The portable claim language is published as
 [`vef.claim.v1alpha2`](schemas/claim.v1alpha2.json). Its ownership and adapter

@@ -76,7 +76,6 @@ def test_value_eligible_claim_with_string_sources_fails_closed():
     ("field", "value", "expected"),
     [
         ("realization_cost", {"fully_loaded": False}, "realization_cost must be a number"),
-        ("realization_cost", None, "realization_cost must be a number"),
         ("realization_cost", "NaN", "realization_cost must be a number"),
         ("financial_model", "oops", "financial_model must be an object"),
     ],

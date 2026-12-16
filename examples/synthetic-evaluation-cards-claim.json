@@ -1,10 +1,11 @@
 {
+  "_synthetic": "SYNTHETIC: illustrative fixture for the public repository. Not a measured result, not customer data.",
   "claims": [
     {
       "schema_version": "vef.claim.v1alpha2",
-      "id": "fabric.evaluation-card-coverage",
-      "product": "governed-agent-fabric",
-      "outcome_id": "outcome-checkable-capability-evidence",
+      "id": "example.evaluation-card-coverage",
+      "product": "example-agent-platform",
+      "outcome_id": "example-checkable-capability-evidence",
       "value_type": "evidence_coverage",
       "measurement": {
         "observed": 3,
@@ -33,34 +34,34 @@
         "confidence": "low",
         "sources": [
           {
-            "id": "evalcard-464acaa26504",
+            "id": "evalcard-example-1",
             "kind": "evaluation_card",
-            "uri": "file:///Users/jkershaw/Documents/governed-agent-fabric-review/runs/evalcard-smoke/evaluation-card.json",
-            "content_sha256": "sha256:464acaa26504bbc00e83766382515556611962b90323d08728c515d4b6b1e8af",
-            "locator": "workload-pipeline:folsom-workload-suite-v1",
-            "retrieved_at": "2026-10-21T16:22:34.053958+00:00",
+            "uri": "file://example/runs/card-1/evaluation-card.json",
+            "content_sha256": "sha256:4444444444444444444444444444444444444444444444444444444444444444",
+            "locator": "workload-pipeline:example-suite-1",
+            "retrieved_at": "2026-12-01T00:00:00Z",
             "confidence": "unverified",
             "validation_state": "rejected",
             "transformation": "fabric evaluation card; 7 system(s); best pass_all_k 1.0 over k in [1, 2]; evidence OFFLINE,REHEARSAL; verdict RED; card verdict is RED or no systems were measured"
           },
           {
-            "id": "evalcard-6ba9c0c55b67",
+            "id": "evalcard-example-2",
             "kind": "evaluation_card",
-            "uri": "file:///Users/jkershaw/Documents/governed-agent-fabric-review/runs/indem-card-smoke/evaluation-card.json",
-            "content_sha256": "sha256:6ba9c0c55b67e2bcf469d3d3a8f0a2ada281d2e02bebcaf3bb552e662f7dd7ad",
-            "locator": "workload-pipeline:industry-emulator-seed-17-n-12",
-            "retrieved_at": "2026-10-21T17:57:33.133214+00:00",
+            "uri": "file://example/runs/card-2/evaluation-card.json",
+            "content_sha256": "sha256:5555555555555555555555555555555555555555555555555555555555555555",
+            "locator": "workload-pipeline:example-suite-2",
+            "retrieved_at": "2026-12-01T00:00:00Z",
             "confidence": "unverified",
             "validation_state": "rejected",
             "transformation": "fabric evaluation card; 6 system(s); best pass_all_k 1.0 over k in [1]; evidence OFFLINE; verdict RED; card verdict is RED or no systems were measured"
           },
           {
-            "id": "evalcard-d540e5464fba",
+            "id": "evalcard-example-3",
             "kind": "evaluation_card",
-            "uri": "file:///Users/jkershaw/Documents/agent-eval-101/runs/evaluation-card.json",
-            "content_sha256": "sha256:d540e5464fbad5cf3aef726a77d12ba6a6b7ad2f1b29e851c0195b9ac14c0aa4",
-            "locator": "workload-pipeline:agent-eval-101-triage-fixture",
-            "retrieved_at": "2026-10-21T17:59:02.262102+00:00",
+            "uri": "file://example/runs/card-3/evaluation-card.json",
+            "content_sha256": "sha256:6666666666666666666666666666666666666666666666666666666666666666",
+            "locator": "workload-pipeline:example-suite-3",
+            "retrieved_at": "2026-12-01T00:00:00Z",
             "confidence": "low",
             "validation_state": "candidate",
             "transformation": "fabric evaluation card; 1 system(s); best pass_all_k 0.25 over k in [5]; evidence REHEARSAL; verdict AMBER; evidence labels are not all LIVE: REHEARSAL"
@@ -70,7 +71,7 @@
         "validation_state": "candidate",
         "value_eligible": false
       },
-      "realization_cost": 0
+      "realization_cost": null
     }
   ]
 }

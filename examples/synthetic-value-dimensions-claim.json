@@ -1,0 +1,105 @@
+{
+  "_synthetic": "SYNTHETIC: illustrative fixture for the public repository. Not a measured result, not customer data.",
+  "claims": [
+    {
+      "schema_version": "vef.claim.v1alpha2",
+      "id": "example.alert-triage-value",
+      "product": "example-product",
+      "outcome_id": "example-alert-triage-load",
+      "value_type": "cost_avoidance",
+      "measurement": {
+        "observed": 400,
+        "unit": "signals_not_requiring_human_review",
+        "period": "one day"
+      },
+      "counterfactual": {
+        "method": "historical_baseline",
+        "expected_without_product": 0,
+        "note": "Prior week's triage volume on the same service, before rollout."
+      },
+      "attribution": {
+        "product_share": 0.7,
+        "competing_factors": [
+          "alert rule tuning in the same week"
+        ]
+      },
+      "financial_model": {
+        "gross_value": 3177.5,
+        "currency": "USD",
+        "customer_validated": false,
+        "period_days": 1,
+        "value_dimensions": [
+          {
+            "dimension": "inference_cost_avoided",
+            "inputs": {
+              "observed_cost_difference_usd": 42.5
+            },
+            "source": "example route ledger",
+            "confidence": "high",
+            "evidence_basis": "observed"
+          },
+          {
+            "dimension": "human_operational_cost_avoided",
+            "inputs": {
+              "signals_not_requiring_human_review": 400
+            },
+            "source": "example triage log; time and rate inputs not supplied",
+            "confidence": "medium",
+            "evidence_basis": "observed"
+          },
+          {
+            "dimension": "downstream_business_impact",
+            "inputs": {
+              "support_ticket_cost_usd": 25,
+              "tickets_avoided": 3
+            },
+            "source": "example support estimate",
+            "confidence": "low",
+            "evidence_basis": "estimated"
+          },
+          {
+            "dimension": "human_cost_of_ownership",
+            "inputs": {
+              "fte_displaced": 0.1,
+              "annual_loaded_cost_per_fte_usd": 150000,
+              "current_headcount_in_function": 10
+            },
+            "source": "example role-level aggregate",
+            "confidence": "medium",
+            "evidence_basis": "estimated"
+          }
+        ],
+        "engineering_effort": [
+          {
+            "lifecycle": "initial",
+            "activity": "rollout",
+            "role_category": "engineering",
+            "hours": 2,
+            "loaded_rate_usd": 120
+          }
+        ]
+      },
+      "evidence": {
+        "confidence": "medium",
+        "reproducible": false,
+        "validation_state": "candidate",
+        "value_eligible": false,
+        "sources": [
+          {
+            "id": "example-ledger",
+            "kind": "product_telemetry",
+            "uri": "file://example/ledger/day-1.json",
+            "content_sha256": "sha256:3333333333333333333333333333333333333333333333333333333333333333",
+            "retrieved_at": "2026-12-01T00:00:00Z",
+            "confidence": "medium",
+            "validation_state": "reviewed"
+          }
+        ]
+      },
+      "realization_cost": null,
+      "_unknowns": [
+        "realization_cost: rollout effort is known but run cost is not; recorded as null"
+      ]
+    }
+  ]
+}

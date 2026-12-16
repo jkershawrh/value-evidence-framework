@@ -27,8 +27,28 @@ existing discovery work remains inspectable. A claim with
 - declares `schema_version: vef.claim.v1alpha2`;
 - uses an observed historical or stronger counterfactual;
 - has customer-validated financial inputs;
-- is reproducible and accepted at medium or high confidence; and
-- uses structured evidence sources.
+- is reproducible and accepted at medium or high confidence;
+- uses structured evidence sources, at least one of them accepted at medium or high
+  confidence; and
+- states a numeric realization cost.
+
+`realization_cost: null` records a cost that is not yet known. It is allowed only on
+claims that are not value-eligible, and it fails closed: no net value, never green.
+
+## What the calculator enforces
+
+Schema conformance is not enough to be counted. `vef score` applies the boundary itself:
+
+- **Counted:** `value_eligible: true` and `validation_state: accepted`. Only counted claims
+  are totalled, and only they can be green.
+- **Directional:** every other state. The claim is scored and shown, but its value is
+  reported separately and never added to the totals.
+- **Excluded:** `expired` or `rejected`. Always red, and left out of every total.
+
+A claim cannot be more confident than its sources. Each structured source lends its own
+confidence once accepted, at most `low` while it is a candidate or reviewed, and nothing
+when rejected or expired; the claim's applied confidence is the lower of its stated
+confidence and the best its sources lend. Scorecards show both.
 
 An `industry_benchmark` source additionally records its URL, table or section,
 geography, effective date, retrieval timestamp, unit, transformation,
@@ -55,7 +75,8 @@ VEF derives the source confidence from the card and never upgrades it:
 
 Cards are machine-derived qualification evidence. They cannot make a claim
 `accepted`, cannot supply the `high` confidence tier, and are not current
-deployment evidence.
+deployment evidence. Until a reviewer accepts a card source, it lends a claim at
+most `low` confidence.
 
 ## Adapter conformance
 

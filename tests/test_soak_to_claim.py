@@ -67,8 +67,12 @@ def test_unpriced_soak_does_not_invent_roi_or_counterfactual():
     assert item["evidence"]["value_eligible"] is False
     assert item["evidence"]["validation_state"] == "hypothesis"
     assert item["evidence"]["confidence"] == "unverified"
+    assert item["realization_cost"] is None
     assert validate_claim_contract(item) == []
-    assert evaluate_claim(item)["confidence_adjusted_value"] == 0
+    result = evaluate_claim(item)
+    assert result["confidence_adjusted_value"] == 0
+    assert result["net_value"] is None
+    assert "realization cost is unknown" in result["gaps"]
     assert item["evidence"]["false_suppression_rate"] is None
 
 

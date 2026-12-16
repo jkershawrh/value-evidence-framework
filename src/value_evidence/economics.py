@@ -120,7 +120,7 @@ def build_financial_model(
                     else {"calls_avoided": calls_avoided, "cost_per_call_usd": cost_per_call}
                 ),
                 "source": economics.get("source", "claim_input"),
-                "confidence": economics.get("confidence", "medium"),
+                "confidence": economics.get("confidence", "unverified"),
                 "evidence_basis": economics.get("evidence_basis", "estimated"),
             }
         ]

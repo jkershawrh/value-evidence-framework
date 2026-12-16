@@ -28,6 +28,13 @@ METHOD_STRENGTH = {
     "randomized_or_phased": 7,
 }
 
+# Only an accepted, value-eligible claim is decision-grade: it alone can be green and
+# counted in portfolio totals. Everything else is directional. Expired and rejected
+# claims are excluded from every total and always rate red.
+ACCEPTED_STATE = "accepted"
+EXCLUDED_STATES = frozenset({"expired", "rejected"})
+COST_TOLERANCE = Decimal("0.01")
+
 REQUIRED = (
     "id",
     "product",
@@ -88,9 +95,15 @@ def validate_claim(claim: dict[str, Any]) -> list[str]:
     _check_non_negative(
         claim["financial_model"].get("gross_value"), "financial_model.gross_value", errors
     )
-    _check_non_negative(claim["realization_cost"], "realization_cost", errors)
+    # null means "not yet known": allowed, but it fails closed (no net value, never green).
+    if claim["realization_cost"] is not None:
+        _check_non_negative(claim["realization_cost"], "realization_cost", errors)
     if not claim["evidence"].get("sources"):
         errors.append("evidence.sources must contain at least one source")
+    elif claim["evidence"].get("value_eligible") is True and not _accepted_sources(claim):
+        errors.append(
+            "a value_eligible claim needs at least one accepted source at medium or high confidence"
+        )
     for ledger_name in ("baseline_route_ledger", "cascade_route_ledger"):
         ledger = claim["measurement"].get(ledger_name)
         if ledger is not None:
@@ -110,6 +123,13 @@ def validate_claim(claim: dict[str, Any]) -> list[str]:
         rate = _number(effort.get("loaded_rate_usd"))
         if hours is None or rate is None or min(hours, rate) < 0:
             errors.append(f"{prefix} hours and rate must be non-negative")
+    cost = _number(claim["realization_cost"])
+    effort_cost = engineering_effort_cost(claim)
+    if cost is not None and effort_cost is not None and cost + COST_TOLERANCE < effort_cost:
+        errors.append(
+            f"realization_cost ({cost}) is less than the engineering effort it must include "
+            f"({effort_cost}); realization cost is fully loaded"
+        )
     dims = claim["financial_model"].get("value_dimensions")
     if dims is not None:
         period = claim["financial_model"].get("period_days")
@@ -126,6 +146,84 @@ def validate_claim(claim: dict[str, Any]) -> list[str]:
                     "such as human_cost_of_ownership are not netted into gross value"
                 )
     return errors
+
+
+def engineering_effort_cost(claim: dict[str, Any]) -> Decimal | None:
+    """Total cost of the claim's engineering effort rows, or None if any row is unusable."""
+    efforts = claim["financial_model"].get("engineering_effort", [])
+    if not isinstance(efforts, list):
+        return None
+    total = Decimal(0)
+    for effort in efforts:
+        if not isinstance(effort, dict):
+            return None
+        hours = _number(effort.get("hours"))
+        rate = _number(effort.get("loaded_rate_usd"))
+        if hours is None or rate is None:
+            return None
+        total += hours * rate
+    return total
+
+
+def _structured_sources(claim: dict[str, Any]) -> list[dict[str, Any]]:
+    return [s for s in claim["evidence"].get("sources", []) if isinstance(s, dict)]
+
+
+def _accepted_sources(claim: dict[str, Any]) -> list[dict[str, Any]]:
+    return [
+        s
+        for s in _structured_sources(claim)
+        if s.get("validation_state") == ACCEPTED_STATE and s.get("confidence") in {"medium", "high"}
+    ]
+
+
+def _source_confidence(source: dict[str, Any]) -> str:
+    """How much confidence one structured source can lend a claim.
+
+    Accepted sources lend their own confidence. Candidate or reviewed sources are not
+    yet accepted, so they lend at most ``low``. Rejected or expired sources lend none.
+    """
+    confidence = source.get("confidence")
+    if confidence not in CONFIDENCE_ORDER:
+        return "unverified"
+    state = source.get("validation_state")
+    if state == ACCEPTED_STATE:
+        return confidence
+    if state in {"candidate", "reviewed"}:
+        return _effective_confidence(confidence, "low")
+    return "unverified"
+
+
+def applied_confidence(claim: dict[str, Any]) -> tuple[str, str | None]:
+    """The claim confidence its sources support, and why it was capped (if it was).
+
+    A claim cannot be more confident than its best structured source. Claims with only
+    free-text sources keep their stated confidence, but such claims can never be
+    value-eligible, so they are never counted.
+    """
+    stated = claim["evidence"]["confidence"]
+    structured = _structured_sources(claim)
+    if not structured:
+        return stated, None
+    best = max((_source_confidence(s) for s in structured), key=CONFIDENCE_ORDER.index)
+    applied = _effective_confidence(stated, best)
+    if applied == stated:
+        return stated, None
+    return applied, (
+        f"capped at {applied}: the best source supports {best} "
+        "(sources lend their confidence only once accepted)"
+    )
+
+
+def claim_status(claim: dict[str, Any]) -> str:
+    """counted (decision-grade), directional, or excluded (expired or rejected)."""
+    evidence = claim["evidence"]
+    state = evidence.get("validation_state")
+    if state in EXCLUDED_STATES:
+        return "excluded"
+    if evidence.get("value_eligible") is True and state == ACCEPTED_STATE:
+        return "counted"
+    return "directional"
 
 
 def _benefit_total(evaluated: list[dict[str, Any]]) -> Decimal:
@@ -173,11 +271,13 @@ def _dimension_gaps(evaluated: list[dict[str, Any]]) -> list[str]:
     benefits = [d for d in evaluated if not d.get("is_cost") and d["value_usd"] > 0]
     unobserved = [d["dimension"] for d in benefits if d["evidence_basis"] != "observed"]
     weak = [d["dimension"] for d in benefits if d["confidence"] in {"unverified", "low"}]
+    defaulted = [d["dimension"] for d in benefits if d.get("applied_defaults")]
     gaps = []
     if unobserved:
+        note = f" (benchmark defaults applied: {', '.join(defaulted)})" if defaulted else ""
         gaps.append(
             f"{len(unobserved)} value dimension(s) rest on estimates or benchmarks, "
-            f"not observation: {', '.join(unobserved)}"
+            f"not observation: {', '.join(unobserved)}{note}"
         )
     if weak:
         gaps.append(
@@ -187,11 +287,30 @@ def _dimension_gaps(evaluated: list[dict[str, Any]]) -> list[str]:
 
 
 def _rating(
-    claim: dict[str, Any], evaluated: list[dict[str, Any]] | None = None
+    claim: dict[str, Any],
+    evaluated: list[dict[str, Any]] | None = None,
+    confidence: str | None = None,
 ) -> tuple[str, list[str]]:
     gaps: list[str] = []
     method = claim["counterfactual"]["method"]
-    confidence = claim["evidence"]["confidence"]
+    confidence = confidence or claim["evidence"]["confidence"]
+    status = claim_status(claim)
+    state = claim["evidence"].get("validation_state", "unstated")
+    if status == "excluded":
+        gaps.append(f"claim is {state}: excluded from every total")
+    elif status == "directional":
+        gaps.append(
+            f"claim is not accepted as value-eligible (state: {state}): directional only, "
+            "not counted in totals"
+        )
+    cost = claim["realization_cost"]
+    if cost is None:
+        gaps.append("realization cost is unknown")
+    elif _number(cost) == 0:
+        gaps.append("realization cost is zero: no claim is green until its cost is recorded")
+    detail = claim.get("realization_cost_detail")
+    if isinstance(detail, dict) and detail.get("fully_loaded") is False:
+        gaps.append("realization cost is not fully loaded")
     if METHOD_STRENGTH[method] < METHOD_STRENGTH["historical_baseline"]:
         gaps.append("counterfactual is not based on observed comparison data")
     if confidence in {"unverified", "low"}:
@@ -209,7 +328,7 @@ def _rating(
         and confidence == "high"
     ):
         return "green", gaps
-    if len(gaps) <= 2 and confidence != "unverified":
+    if status != "excluded" and len(gaps) <= 2 and confidence != "unverified":
         return "amber", gaps
     return "red", gaps
 
@@ -228,9 +347,11 @@ def evaluate_claim(claim: dict[str, Any]) -> dict[str, Any]:
     financial = claim["financial_model"]
     gross = Decimal(str(financial["gross_value"]))
     share = Decimal(str(claim["attribution"]["product_share"]))
-    claim_confidence = claim["evidence"]["confidence"]
+    claim_confidence, confidence_cap = applied_confidence(claim)
     attributable = gross * share
-    cost = Decimal(str(claim["realization_cost"]))
+    raw_cost = claim["realization_cost"]
+    cost = None if raw_cost is None else Decimal(str(raw_cost))
+    effort_cost = engineering_effort_cost(claim)
 
     dims_raw = financial.get("value_dimensions")
     period = financial.get("period_days")
@@ -255,8 +376,8 @@ def evaluate_claim(claim: dict[str, Any]) -> dict[str, Any]:
     else:
         adjusted = attributable * CONFIDENCE_FACTORS[claim_confidence]
         dimension_cost = Decimal(0)
-    total_cost = cost + dimension_cost
-    rating, gaps = _rating(claim, dims_evaluated)
+    total_cost = None if cost is None else cost + dimension_cost
+    rating, gaps = _rating(claim, dims_evaluated, claim_confidence)
     baseline = claim["measurement"].get("baseline_route_ledger", {})
     cascade = claim["measurement"].get("cascade_route_ledger", {})
 
@@ -266,12 +387,19 @@ def evaluate_claim(claim: dict[str, Any]) -> dict[str, Any]:
         "outcome_id": claim["outcome_id"],
         "currency": financial.get("currency", "USD"),
         "period_days": period,
+        "status": claim_status(claim),
+        "validation_state": claim["evidence"].get("validation_state"),
+        "value_eligible": claim["evidence"].get("value_eligible") is True,
+        "stated_confidence": claim["evidence"]["confidence"],
+        "applied_confidence": claim_confidence,
+        "confidence_cap": confidence_cap,
         "gross_value": float(gross),
         "attributable_value": float(attributable),
         "confidence_adjusted_value": float(adjusted),
-        "realization_cost": float(cost),
+        "realization_cost": None if cost is None else float(cost),
+        "engineering_effort_cost": None if effort_cost is None else float(effort_cost),
         "dimension_cost": float(dimension_cost),
-        "net_value": float(adjusted - total_cost),
+        "net_value": None if total_cost is None else float(adjusted - total_cost),
         "value_leverage": float(adjusted / total_cost) if total_cost else None,
         "rating": rating,
         "gaps": gaps,
@@ -303,17 +431,37 @@ def evaluate_portfolio(claims: list[dict[str, Any]]) -> dict[str, Any]:
     if collisions:
         details = ", ".join(f"{key}={value:.2f}" for key, value in collisions.items())
         raise ValueError(f"outcome attribution exceeds 100%: {details}")
+    counted = [item for item in results if item["status"] == "counted"]
+    directional = [item for item in results if item["status"] == "directional"]
     return {
         "claims": results,
-        "totals": {
-            key: sum(item[key] for item in results)
-            for key in (
-                "gross_value",
-                "attributable_value",
-                "confidence_adjusted_value",
-                "realization_cost",
-                "dimension_cost",
-                "net_value",
-            )
+        # Only accepted, value-eligible claims are totalled. Directional claims are
+        # summarized separately so they can never be mistaken for decision-grade value.
+        "totals": _totals(counted),
+        "directional_totals": _totals(directional),
+        "counts": {
+            "counted": len(counted),
+            "directional": len(directional),
+            "excluded": len(results) - len(counted) - len(directional),
         },
     }
+
+
+TOTAL_KEYS = (
+    "gross_value",
+    "attributable_value",
+    "confidence_adjusted_value",
+    "realization_cost",
+    "dimension_cost",
+    "net_value",
+)
+
+
+def _totals(items: list[dict[str, Any]]) -> dict[str, Any]:
+    """Sum the value layers. A cost or net value that is unknown anywhere is unknown."""
+    totals: dict[str, Any] = {}
+    for key in TOTAL_KEYS:
+        values = [item[key] for item in items]
+        totals[key] = None if any(v is None for v in values) else sum(values)
+    totals["unknown_cost_claims"] = sum(1 for item in items if item["realization_cost"] is None)
+    return totals
