@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.3.0 — 2026-12-15
+
+### Changed
+
+- **An unknown realization cost forces red.** A claim with `realization_cost: null` was one gap
+  among many and could rate amber; it is now red whatever else it shows
+  ([ADR 0002](docs/decisions/0002-calibration.md)). Claims that rated amber with an unknown cost
+  now rate red.
+- **Untraceable benchmark defaults are labelled as assumptions.** Eight defaults whose citation
+  names no report or year (for example the 15-minute investigation time and the $85 hourly rate)
+  now record their source as "VEF assumption (unverified citation: …)". Values are unchanged.
+
+### Added
+
+- [ADR 0002: Calibration of VEF's numbers](docs/decisions/0002-calibration.md), accepted: the
+  basis for every confidence factor, cap, rating rule and default, and the process for
+  changing them.
+- `.github/CODEOWNERS` for the calculator, schemas and decision records.
+
 ## 0.2.1 — 2026-12-15
 
 ### Changed

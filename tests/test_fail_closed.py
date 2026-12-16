@@ -229,6 +229,18 @@ def test_unknown_cost_is_expressible_and_fails_closed():
     assert result["net_value"] is None
     assert result["value_leverage"] is None
     assert "realization cost is unknown" in result["gaps"]
+    assert result["rating"] == "red"
+
+
+def test_unknown_cost_alone_forces_red():
+    """ADR 0002: a claim that would otherwise be amber is red while its cost is unknown."""
+    known = claim(evidence={"validation_state": "candidate", "value_eligible": False})
+    assert evaluate_claim(known)["rating"] == "amber"
+    unknown = copy.deepcopy(known)
+    unknown["realization_cost"] = None
+    result = evaluate_claim(unknown)
+    assert result["rating"] == "red"
+    assert len(result["gaps"]) <= 2
 
 
 def test_an_eligible_claim_must_state_its_cost():

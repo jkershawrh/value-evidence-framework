@@ -1,0 +1,10 @@
+# Calibration and contract owners (ADR 0002). Changes to the numbers VEF reports, the
+# schemas and the CI that checks them need the maintainer's approval.
+/src/value_evidence/model.py       @jkershawrh
+/src/value_evidence/dimensions.py  @jkershawrh
+/src/value_evidence/economics.py   @jkershawrh
+/src/value_evidence/inspector.py   @jkershawrh
+/src/value_evidence/schemas/       @jkershawrh
+/schemas/                          @jkershawrh
+/docs/decisions/                   @jkershawrh
+/.github/                          @jkershawrh

@@ -42,7 +42,9 @@ real validation data rather than negotiated per deal.
 
 A green claim requires high-confidence evidence, a matched or stronger counterfactual,
 customer-validated financial inputs, reproducibility, and recorded competing factors. Amber is
-directional with limited gaps. Red means the value hypothesis is useful but not decision-grade.
+directional with at most two gaps. Red means the value hypothesis is useful but not
+decision-grade. An unknown realization cost, an excluded claim or unverified applied confidence
+forces red whatever else the claim shows.
 
 The confidence factors, rating limits, evidence caps and benchmark defaults behind this rubric,
 and the basis for each, are listed in
@@ -169,8 +171,10 @@ grounded in measurement versus assumption.
 
 ### Auditable defaults
 
-Every default value has a named source (e.g. "PagerDuty State of Digital Operations 2024",
-"Gartner IT operations benchmark"). When a product omits an optional input and the framework
+Every default value records its basis: a traceable citation (e.g. "PagerDuty State of Digital
+Operations 2024") or, where no report or year can be traced, a label beginning "VEF assumption"
+(e.g. the 15-minute investigation time, whose Gartner citation names no report). See
+[ADR 0002](decisions/0002-calibration.md). When a product omits an optional input and the framework
 applies a default, the value and its source are recorded in the line's `applied_defaults`, the
 stated basis is kept as `stated_evidence_basis`, and the Red Hat scorecard lists every default.
 No default is silent.

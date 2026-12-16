@@ -53,11 +53,11 @@ DIMENSION_DEFAULTS: dict[str, dict[str, Any]] = {
         },
         "avg_investigation_minutes_per_signal": {
             "value": 15.0,
-            "source": "Gartner IT operations benchmark",
+            "source": "VEF assumption (unverified citation: Gartner IT operations benchmark)",
         },
         "loaded_hourly_rate_usd": {
             "value": 85.0,
-            "source": "blended SRE/platform-eng rate, Gartner 2024",
+            "source": "VEF assumption (unverified citation: blended SRE/platform-eng rate, Gartner 2024)",
         },
         "human_touch_rate": {
             "value": 0.30,
@@ -69,18 +69,19 @@ DIMENSION_DEFAULTS: dict[str, dict[str, Any]] = {
     "incident_response_value": {
         "baseline_mttr_minutes": {
             "value": 60.0,
-            "source": "DORA State of DevOps median MTTR",
+            "source": "VEF assumption (unverified citation: DORA State of DevOps median MTTR)",
         },
     },
     "organizational_knowledge_value": {
         "loaded_hourly_rate_usd": {
             "value": 85.0,
-            "source": "blended SRE/platform-eng rate, Gartner 2024 (same as human operations)",
+            "source": "VEF assumption, same as human operations "
+            "(unverified citation: blended SRE/platform-eng rate, Gartner 2024)",
         },
         "avg_decision_time_saved_minutes": {
             "value": 15.0,
-            "source": "McKinsey knowledge worker productivity — avg time to find "
-            "relevant institutional context for a decision",
+            "source": "VEF assumption (unverified citation: McKinsey knowledge worker productivity — avg time to find "
+            "relevant institutional context for a decision)",
         },
         "onboarding_weeks_baseline": {
             "value": 12.0,
@@ -96,8 +97,8 @@ DIMENSION_DEFAULTS: dict[str, dict[str, Any]] = {
         },
         "knowledge_loss_per_departure_usd": {
             "value": 50000.0,
-            "source": "Deloitte human capital — estimated cost of institutional "
-            "knowledge loss per departing technical employee",
+            "source": "VEF assumption (unverified citation: Deloitte human capital — estimated cost of institutional "
+            "knowledge loss per departing technical employee)",
         },
         "annual_departure_rate": {
             "value": 0.13,
@@ -117,12 +118,13 @@ DIMENSION_DEFAULTS: dict[str, dict[str, Any]] = {
         },
         "transition_months": {
             "value": 6.0,
-            "source": "McKinsey workforce transition report — median reskilling horizon",
+            "source": "VEF assumption (unverified citation: McKinsey workforce transition report — "
+            "median reskilling horizon)",
         },
         "productivity_loss_during_transition": {
             "value": 0.20,
-            "source": "Gallup workplace disruption research — 20% productivity dip "
-            "during role transition",
+            "source": "VEF assumption (unverified citation: Gallup workplace disruption research — 20% productivity dip "
+            "during role transition)",
         },
         "attrition_risk": {
             "value": 0.15,

@@ -35,6 +35,8 @@ METHOD_STRENGTH = {
 ACCEPTED_STATE = "accepted"
 EXCLUDED_STATES = frozenset({"expired", "rejected"})
 COST_TOLERANCE = Decimal("0.01")
+# ADR 0002: a claim that needs more than two fixes is not close to decision-grade.
+AMBER_MAX_GAPS = 2
 # The route ledger for the arm with the product. cascade_route_ledger is the legacy name
 # from the first producer and is still accepted.
 PRODUCT_LEDGER_NAMES = ("product_route_ledger", "cascade_route_ledger")
@@ -349,7 +351,9 @@ def _rating(
         and confidence == "high"
     ):
         return "green", gaps
-    if status != "excluded" and len(gaps) <= 2 and confidence != "unverified":
+    # ADR 0002: an unknown cost blocks amber on its own, whatever else the claim shows.
+    blocked = status == "excluded" or cost is None or confidence == "unverified"
+    if not blocked and len(gaps) <= AMBER_MAX_GAPS:
         return "amber", gaps
     return "red", gaps
 
