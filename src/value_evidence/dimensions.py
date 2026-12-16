@@ -591,6 +591,9 @@ def validate_dimensions(dimensions: list[dict[str, Any]]) -> list[str]:
     if not isinstance(dimensions, list):
         return ["value_dimensions must be a list"]
     for i, dim in enumerate(dimensions):
+        if not isinstance(dim, dict):
+            errors.append(f"value_dimensions[{i}]: dimension must be an object")
+            continue
         for err in validate_dimension(dim):
             errors.append(f"value_dimensions[{i}]: {err}")
     return errors

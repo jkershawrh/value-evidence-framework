@@ -15,4 +15,15 @@ jobs:
       - run: pip install -e '.[dev]'
       - run: ruff check .
       - run: pytest -q
-      - run: vef validate examples/claims.json
+      - name: Validate and score every example
+        run: |
+          for f in examples/*.json; do
+            vef validate "$f"
+            vef score "$f" --audience customer > /dev/null
+            vef score "$f" --audience red-hat > /dev/null
+          done
+      - name: Installed package works without a source checkout
+        run: |
+          python -m venv /tmp/clean
+          /tmp/clean/bin/pip install .
+          cd /tmp && /tmp/clean/bin/vef validate "$GITHUB_WORKSPACE/examples/claims.json"

@@ -9,6 +9,7 @@
   },
   "claims": [
     {
+      "schema_version": "vef.claim.v1alpha2",
       "id": "cascade.full-business-impact",
       "product": "cascade-compression",
       "outcome_id": "rhpds-via-infra01-pilot-24h:sha256:matched-pilot-fixture:2026-Q3",
@@ -243,7 +244,9 @@
         "false_suppression_rate": 0.08,
         "sc_comparison_records": 1872,
         "_sc_evidence_note": "90.8% SC↔LLM agreement over 1,872 comparison records. ~8% false suppression rate (SC suppress where LLM would escalate). Severity gate catches high/critical false suppressions. Minority-class stats weak (real_incident n≈2) — need 5-10x more soak for ±5pp per-label precision.",
-        "value_eligible": true
+        "validation_state": "expired",
+        "value_eligible": false,
+        "_eligibility_note": "Superseded by examples/cascade-three-arm-24h.json. Never value-eligible under vef.claim.v1alpha2: financial inputs are not customer-validated and sources are legacy string references, not structured, reviewable sources."
       },
       "realization_cost": 176.00
     }

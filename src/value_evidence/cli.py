@@ -2,17 +2,32 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
 from pathlib import Path
 
+from .contract import validate_claim_contract
 from .evalcard import derive_source, validate_card
 from .inspector import inspect_repository, load_policy, render_inspection_markdown
-from .model import evaluate_portfolio, validate_claim
+from .model import evaluate_portfolio
 from .scorecard import render_markdown
 
 
-def _claims(path: str) -> list[dict]:
+def _claims(path: str) -> list:
     data = json.loads(Path(path).read_text())
-    return data["claims"] if isinstance(data, dict) else data
+    claims = data.get("claims") if isinstance(data, dict) else data
+    if not isinstance(claims, list):
+        raise TypeError("claims file must be a list of claims or an object with a 'claims' list")
+    return claims
+
+
+def _claim_errors(claims: list) -> dict[str, list[str]]:
+    failures: dict[str, list[str]] = {}
+    for index, claim in enumerate(claims):
+        errors = validate_claim_contract(claim)
+        if errors:
+            key = claim.get("id") if isinstance(claim, dict) else None
+            failures[str(key) if key else f"claims[{index}]"] = errors
+    return failures
 
 
 def main() -> int:
@@ -53,7 +68,10 @@ def main() -> int:
             print(rendered, end="")
         return 0
     if args.command == "evalcard":
-        card = json.loads(Path(args.card).read_text())
+        try:
+            card = json.loads(Path(args.card).read_text())
+        except (OSError, ValueError) as exc:
+            parser.error(f"cannot read card from {args.card}: {exc}")
         errors = validate_card(card)
         if errors:
             print(json.dumps({"valid": False, "errors": errors}, indent=2))
@@ -61,13 +79,23 @@ def main() -> int:
         source = derive_source(card, args.uri, retrieved_at=args.retrieved_at)
         print(json.dumps({"valid": True, "source": source}, indent=2))
         return 0
-    claims = _claims(args.file)
+    try:
+        claims = _claims(args.file)
+    except (OSError, TypeError, ValueError) as exc:
+        parser.error(f"cannot read claims from {args.file}: {exc}")
+    failures = _claim_errors(claims)
     if args.command == "validate":
-        failures = {claim.get("id", "unknown"): validate_claim(claim) for claim in claims}
-        failures = {key: value for key, value in failures.items() if value}
         print(json.dumps({"valid": not failures, "errors": failures}, indent=2))
         return 1 if failures else 0
-    portfolio = evaluate_portfolio(claims)
+    if failures:
+        print(json.dumps({"valid": False, "errors": failures}, indent=2), file=sys.stderr)
+        print("vef score: refusing to score claims that fail validation", file=sys.stderr)
+        return 1
+    try:
+        portfolio = evaluate_portfolio(claims)
+    except ValueError as exc:
+        print(f"vef score: {exc}", file=sys.stderr)
+        return 1
     print(
         json.dumps(portfolio, indent=2)
         if args.format == "json"

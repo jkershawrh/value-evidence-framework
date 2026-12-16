@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections import defaultdict
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from typing import Any
 
 from .dimensions import evaluate_dimensions, validate_dimensions
@@ -39,24 +39,53 @@ REQUIRED = (
 )
 
 
+SECTIONS = ("measurement", "counterfactual", "attribution", "financial_model", "evidence")
+
+
+def _number(value: Any) -> Decimal | None:
+    """Return a finite Decimal for a JSON number, or None for anything else."""
+    if isinstance(value, bool) or not isinstance(value, (int, float, Decimal)):
+        return None
+    try:
+        number = Decimal(str(value))
+    except InvalidOperation:
+        return None
+    return number if number.is_finite() else None
+
+
+def _check_non_negative(value: Any, label: str, errors: list[str]) -> None:
+    number = _number(value)
+    if number is None:
+        shown = repr(value)
+        shown = shown if len(shown) <= 40 else f"{type(value).__name__}"
+        errors.append(f"{label} must be a number (got {shown})")
+    elif number < 0:
+        errors.append(f"{label} must be non-negative")
+
+
 def validate_claim(claim: dict[str, Any]) -> list[str]:
+    """Semantic checks the calculation kernel relies on. Never raises on bad values."""
+    if not isinstance(claim, dict):
+        return ["claim must be a JSON object"]
     errors = [f"missing required field: {key}" for key in REQUIRED if key not in claim]
     if errors:
         return errors
-    share = Decimal(str(claim["attribution"].get("product_share", -1)))
-    if not Decimal(0) <= share <= Decimal(1):
-        errors.append("attribution.product_share must be between 0 and 1")
+    errors = [f"{key} must be an object" for key in SECTIONS if not isinstance(claim[key], dict)]
+    if errors:
+        return errors
+    share = _number(claim["attribution"].get("product_share"))
+    if share is None or not Decimal(0) <= share <= Decimal(1):
+        errors.append("attribution.product_share must be a number between 0 and 1")
     confidence = claim["evidence"].get("confidence")
     if confidence not in CONFIDENCE_FACTORS:
         errors.append(f"unknown evidence confidence: {confidence}")
     method = claim["counterfactual"].get("method")
     if method not in METHOD_STRENGTH:
         errors.append(f"unknown counterfactual method: {method}")
-    for field in ("gross_value",):
-        if Decimal(str(claim["financial_model"].get(field, -1))) < 0:
-            errors.append(f"financial_model.{field} must be non-negative")
-    if Decimal(str(claim.get("realization_cost", -1))) < 0:
-        errors.append("realization_cost must be non-negative")
+    _check_non_negative(
+        claim["financial_model"].get("gross_value"), "financial_model.gross_value", errors
+    )
+    _check_non_negative(claim["realization_cost"], "realization_cost", errors)
     if not claim["evidence"].get("sources"):
         errors.append("evidence.sources must contain at least one source")
     for ledger_name in ("baseline_route_ledger", "cascade_route_ledger"):
@@ -64,17 +93,19 @@ def validate_claim(claim: dict[str, Any]) -> list[str]:
         if ledger is not None:
             errors.extend(_validate_route_ledger(ledger_name, ledger))
     efforts = claim["financial_model"].get("engineering_effort", [])
+    if not isinstance(efforts, list):
+        errors.append("financial_model.engineering_effort must be a list")
+        efforts = []
     for index, effort in enumerate(efforts):
         prefix = f"financial_model.engineering_effort[{index}]"
+        if not isinstance(effort, dict):
+            errors.append(f"{prefix} must be an object")
+            continue
         if effort.get("lifecycle") not in {"initial", "recurring"}:
             errors.append(f"{prefix}.lifecycle must be initial or recurring")
-        if (
-            min(
-                Decimal(str(effort.get("hours", -1))),
-                Decimal(str(effort.get("loaded_rate_usd", -1))),
-            )
-            < 0
-        ):
+        hours = _number(effort.get("hours"))
+        rate = _number(effort.get("loaded_rate_usd"))
+        if hours is None or rate is None or min(hours, rate) < 0:
             errors.append(f"{prefix} hours and rate must be non-negative")
     dims = claim["financial_model"].get("value_dimensions")
     if dims is not None:
@@ -84,10 +115,17 @@ def validate_claim(claim: dict[str, Any]) -> list[str]:
 
 def _validate_route_ledger(name: str, ledger: dict[str, Any]) -> list[str]:
     errors: list[str] = []
+    if not isinstance(ledger, dict):
+        return [f"measurement.{name} must be an object"]
     total = ledger.get("total_signals")
     routes = ledger.get("routes", [])
+    if not isinstance(routes, list) or not all(isinstance(route, dict) for route in routes):
+        return [f"measurement.{name}.routes must be a list of objects"]
     if not isinstance(total, int) or total < 0:
         return [f"measurement.{name}.total_signals must be a non-negative integer"]
+    counts = [route.get(key, 0) for route in routes for key in ("signal_count", "ai_calls")]
+    if any(isinstance(c, bool) or not isinstance(c, int) or c < 0 for c in counts):
+        return [f"measurement.{name} route signal_count and ai_calls must be non-negative integers"]
     route_total = sum(route.get("signal_count", 0) for route in routes)
     call_total = sum(route.get("ai_calls", 0) for route in routes)
     if route_total != total:

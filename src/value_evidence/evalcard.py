@@ -11,12 +11,13 @@ from __future__ import annotations
 
 import hashlib
 import json
-from pathlib import Path
 from typing import Any
 
 from jsonschema import Draft202012Validator
 
-CARD_SCHEMA_PATH = Path(__file__).resolve().parents[2] / "schemas" / "fabric.evaluation-card-v1.json"
+from .contract import load_schema
+
+CARD_SCHEMA = "fabric.evaluation-card-v1.json"
 
 
 def canonical(value: Any) -> bytes:
@@ -28,9 +29,7 @@ def digest(value: Any) -> str:
 
 
 def _card_schema() -> dict[str, Any]:
-    if not CARD_SCHEMA_PATH.is_file():
-        raise FileNotFoundError(f"pinned card schema missing: {CARD_SCHEMA_PATH}")
-    return json.loads(CARD_SCHEMA_PATH.read_text())
+    return load_schema(CARD_SCHEMA)
 
 
 def validate_card(card: Any) -> list[str]:

@@ -39,7 +39,7 @@ silently becoming sales copy.
 
 An `evaluation_card` source references a governed-agent-fabric evaluation
 card (`fabric.evaluation-card/v1`, pinned at
-[`schemas/fabric.evaluation-card.v1.json`](../schemas/fabric.evaluation-card.v1.json)).
+[`schemas/fabric.evaluation-card-v1.json`](../schemas/fabric.evaluation-card-v1.json)).
 The card must validate against the pinned schema and carry a `card_sha256`
 that matches its body. `vef evalcard <card> --uri <uri>` validates the card
 and derives the structured source block, including `content_sha256`,

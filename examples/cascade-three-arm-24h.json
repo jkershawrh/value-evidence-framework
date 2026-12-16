@@ -64,6 +64,9 @@
    "evidence": {
     "confidence": "medium",
     "sources": [
+     "file://cascade-compression/three-arm-report.json"
+    ],
+    "source_details": [
      {
       "id": "three-arm-report-20261022",
       "kind": "matched_control_report",
@@ -77,9 +80,14 @@
      "deterministic tier only (no LLM-tier arms)",
      "215 recurring events is a small denominator for the miss-rate estimate",
      "workload-shape dependent; not portable to dissimilar streams without re-measurement"
-    ]
+    ],
+    "reproducible": false,
+    "validation_state": "candidate",
+    "value_eligible": false,
+    "_contract_note": "reproducible is false until an independent re-run reproduces the report. Sources are legacy URI references: promoting them to structured v1alpha2 sources needs an allowed kind, retrieved_at, per-source confidence and validation_state."
    },
-   "realization_cost": {
+   "realization_cost": 0,
+   "realization_cost_detail": {
     "fully_loaded": false,
     "components": [
      "engine deployment and collector wiring (already operational on infra01)",
@@ -123,6 +131,10 @@
    "evidence": {
     "confidence": "medium",
     "sources": [
+     "file://cascade-compression/three-arm-report.json",
+     "file://cascade-compression/local-evidence/phase2-value-window-v1/capture-20261021-v2/three-arm-report-v2.json"
+    ],
+    "source_details": [
      {
       "id": "three-arm-report-20261022",
       "kind": "matched_control_report",
@@ -147,9 +159,14 @@
      "one 24h window, production RHPDS fleet traffic, deterministic tier",
      "8.4% is workload-shape dependent \u2014 recurring-warning-dominated stream; NOT a portable compression rate",
      "measured in observations suppressed, not model calls (see linkage note)"
-    ]
+    ],
+    "reproducible": false,
+    "validation_state": "candidate",
+    "value_eligible": false,
+    "_contract_note": "reproducible is false until an independent re-run reproduces the report. Sources are legacy URI references: promoting them to structured v1alpha2 sources needs an allowed kind, retrieved_at, per-source confidence and validation_state."
    },
-   "realization_cost": {
+   "realization_cost": 0,
+   "realization_cost_detail": {
     "fully_loaded": false,
     "components": [
      "same infrastructure components as the paired quality claim",

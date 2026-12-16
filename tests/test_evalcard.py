@@ -73,7 +73,7 @@ def live_green_card():
     system["reliability_note"] = "All k runs per case completed; pass-all-k on the measured case set."
     value["systems"] = [system]
     value["verdict"] = {"color": "GREEN", "authorizes_execution": False}
-    return card(**{"systems": [system], "verdict": {"color": "GREEN", "authorizes_execution": False}})
+    return card(systems=[system], verdict={"color": "GREEN", "authorizes_execution": False})
 
 
 def test_valid_card_passes_validation():
