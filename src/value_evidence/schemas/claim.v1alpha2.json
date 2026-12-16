@@ -22,7 +22,24 @@
     "product": {"type": "string", "minLength": 1},
     "outcome_id": {"type": "string", "minLength": 1},
     "value_type": {"type": "string", "minLength": 1},
-    "measurement": {"type": "object", "minProperties": 1},
+    "measurement": {
+      "type": "object",
+      "minProperties": 1,
+      "properties": {
+        "period_start": {
+          "type": "string",
+          "description": "Start of the measured window, inclusive: an ISO 8601 date (midnight UTC) or a date-time with a timezone."
+        },
+        "period_end": {
+          "type": "string",
+          "description": "End of the measured window, exclusive. Claims for one outcome may not exceed 100% attribution at any moment; a claim without a window overlaps every other claim for its outcome."
+        }
+      },
+      "dependentRequired": {
+        "period_start": ["period_end"],
+        "period_end": ["period_start"]
+      }
+    },
     "counterfactual": {
       "type": "object",
       "required": ["method", "expected_without_product"],

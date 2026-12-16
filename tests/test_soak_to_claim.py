@@ -120,6 +120,16 @@ def test_claim_period_comes_from_the_measured_window():
     assert claim["claims"][0]["financial_model"]["period_days"] == 1.0
 
 
+def test_soaks_share_one_outcome_and_state_their_window():
+    """Back-to-back soaks keep one outcome ID; the window stops them double counting."""
+    claim = soak.build_claim(snapshot("start", 10, 8, 2, 2), snapshot("end", 20, 16, 4, 4))
+    item = claim["claims"][0]
+    assert item["outcome_id"] == "cascade-soak"
+    assert item["measurement"]["period_start"] == "2026-09-04T00:00:00+00:00"
+    assert item["measurement"]["period_end"] == "2026-09-05T00:00:00+00:00"
+    assert validate_claim_contract(item) == []
+
+
 EFFORT = [
     {
         "activity": activity,

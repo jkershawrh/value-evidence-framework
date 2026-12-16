@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 from collections import defaultdict
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
@@ -40,6 +41,8 @@ AMBER_MAX_GAPS = 2
 # The route ledger for the arm with the product. cascade_route_ledger is the legacy name
 # from the first producer and is still accepted.
 PRODUCT_LEDGER_NAMES = ("product_route_ledger", "cascade_route_ledger")
+# A measured window's length may differ from financial_model.period_days by this much.
+WINDOW_TOLERANCE = timedelta(hours=1)
 
 REQUIRED = (
     "id",
@@ -156,6 +159,55 @@ def validate_claim(claim: dict[str, Any]) -> list[str]:
                     f"value dimensions for the claim period ({expected}); cost dimensions "
                     "such as human_cost_of_ownership are not netted into gross value"
                 )
+    errors.extend(_window_errors(claim))
+    return errors
+
+
+def _instant(value: Any) -> datetime | None:
+    """An ISO 8601 date or timezone-aware date-time; a bare date means midnight UTC."""
+    if not isinstance(value, str):
+        return None
+    try:
+        if len(value) == 10:
+            day = date.fromisoformat(value)
+            return datetime(day.year, day.month, day.day, tzinfo=UTC)
+        moment = datetime.fromisoformat(value)
+    except ValueError:
+        return None
+    return moment if moment.tzinfo is not None else None
+
+
+def claim_window(claim: dict[str, Any]) -> tuple[datetime, datetime] | None:
+    """The claim's measured window, [period_start, period_end), or None if not stated."""
+    measurement = claim.get("measurement") or {}
+    start = _instant(measurement.get("period_start"))
+    end = _instant(measurement.get("period_end"))
+    return (start, end) if start and end and end > start else None
+
+
+def _window_errors(claim: dict[str, Any]) -> list[str]:
+    measurement = claim["measurement"]
+    raw = {k: measurement.get(k) for k in ("period_start", "period_end")}
+    if raw["period_start"] is None and raw["period_end"] is None:
+        return []
+    errors = [
+        f"measurement.{k} must be an ISO 8601 date or a date-time with a timezone"
+        for k, v in raw.items()
+        if _instant(v) is None
+    ]
+    if errors:
+        return errors
+    window = claim_window(claim)
+    if window is None:
+        return ["measurement.period_end must be after measurement.period_start"]
+    days = _number(claim["financial_model"].get("period_days"))
+    if days is not None:
+        length = window[1] - window[0]
+        if abs(length - timedelta(days=float(days))) > WINDOW_TOLERANCE:
+            errors.append(
+                f"measurement window is {length.total_seconds() / 86400:g} days but "
+                f"financial_model.period_days is {days}; they must agree within one hour"
+            )
     return errors
 
 
@@ -457,12 +509,37 @@ def normalize_outcome_id(outcome_id: str) -> str:
     return re.sub(r"[\s_\-]+", "-", outcome_id.strip().casefold()).strip("-")
 
 
+def _peak_share(
+    claims: list[tuple[dict[str, Any], Decimal, tuple[datetime, datetime] | None]],
+) -> tuple[Decimal, list[str]]:
+    """The highest total product share claimed for one outcome at any moment.
+
+    Windows are half-open, so back-to-back periods do not overlap. A claim without a
+    window could cover any time, so it overlaps every other claim for the outcome.
+    """
+    unbounded = [(c, share) for c, share, window in claims if window is None]
+    base = sum((share for _, share in unbounded), Decimal(0))
+    bounded = [(c, share, window) for c, share, window in claims if window is not None]
+    peak, peak_ids = base, sorted(str(c["id"]) for c, _ in unbounded)
+    # The total can only peak where some window starts.
+    for _, _, (moment, _) in bounded:
+        active = [(c, share) for c, share, (s, e) in bounded if s <= moment < e]
+        total = base + sum((share for _, share in active), Decimal(0))
+        if total > peak:
+            peak = total
+            peak_ids = sorted(str(c["id"]) for c, _ in [*unbounded, *active])
+    return peak, peak_ids
+
+
 def portfolio_errors(claims: list[dict[str, Any]]) -> list[str]:
     """Checks across claims: duplicate claim IDs and over-attributed outcomes.
 
     Outcome IDs are compared after normalization, so "Incident-Reduction" and
-    "incident_reduction" are the same outcome. Expired and rejected claims are left out
-    of the attribution check so a superseded claim does not block its replacement.
+    "incident_reduction" are the same outcome. The product shares for one outcome may not
+    exceed 100% at any moment: claims for the same outcome over different measured
+    windows (``measurement.period_start``/``period_end``) do not add up, but overlapping
+    windows do, and a claim without a window overlaps them all. Expired and rejected
+    claims are left out so a superseded claim does not block its replacement.
     """
     errors: list[str] = []
     seen: dict[str, int] = defaultdict(int)
@@ -471,18 +548,25 @@ def portfolio_errors(claims: list[dict[str, Any]]) -> list[str]:
     duplicates = sorted(claim_id for claim_id, count in seen.items() if count > 1)
     if duplicates:
         errors.append(f"duplicate claim id(s): {', '.join(duplicates)}")
-    shares: dict[str, Decimal] = defaultdict(Decimal)
+    by_outcome: dict[str, list] = defaultdict(list)
     spellings: dict[str, set[str]] = defaultdict(set)
     for claim in claims:
         if claim_status(claim) == "excluded":
             continue
         key = normalize_outcome_id(claim["outcome_id"])
-        shares[key] += Decimal(str(claim["attribution"]["product_share"]))
+        share = Decimal(str(claim["attribution"]["product_share"]))
+        by_outcome[key].append((claim, share, claim_window(claim)))
         spellings[key].add(claim["outcome_id"])
-    for key, total in sorted(shares.items()):
-        if total > 1:
+    for key, items in sorted(by_outcome.items()):
+        peak, ids = _peak_share(items)
+        if peak > 1:
             names = ", ".join(sorted(spellings[key]))
-            errors.append(f"outcome attribution exceeds 100%: {key}={float(total):.2f} ({names})")
+            windowed = any(window is not None for _, _, window in items)
+            overlap = " in overlapping periods" if windowed else ""
+            errors.append(
+                f"outcome attribution exceeds 100%{overlap}: {key}={float(peak):.2f} "
+                f"({names}; claims {', '.join(ids)})"
+            )
     return errors
 
 

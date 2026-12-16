@@ -175,7 +175,15 @@ def build_claim(start: dict, end: dict) -> dict:
             dt_end = datetime.fromisoformat(ts_end)
         hours = (dt_end - dt_start).total_seconds() / 3600
     except (ValueError, TypeError):
+        dt_start = dt_end = None
         hours = None
+    # The measured window lets VEF tell back-to-back soaks from double counting, so the
+    # outcome ID stays stable across runs. Without a timezone the window is not stated.
+    window = (
+        {"period_start": dt_start.isoformat(), "period_end": dt_end.isoformat()}
+        if dt_start is not None and dt_start.tzinfo is not None and dt_end.tzinfo is not None
+        else {}
+    )
 
     raw_start_stats = start.get("stats") or {}
     raw_end_stats = end.get("stats") or {}
@@ -424,7 +432,7 @@ def build_claim(start: dict, end: dict) -> dict:
             {
                 "id": "cascade.full-business-impact",
                 "product": "cascade-compression",
-                "outcome_id": f"cascade-soak:{period}",
+                "outcome_id": "cascade-soak",
                 "schema_version": "vef.claim.v1alpha2",
                 "value_type": "cost_avoidance"
                 if avoided_cost is not None
@@ -433,6 +441,7 @@ def build_claim(start: dict, end: dict) -> dict:
                     "observed": int(cascade_handled) if cascade_handled is not None else None,
                     "unit": "signals_handled",
                     "period": period,
+                    **window,
                     "pilot_signal_population": int(signals_processed)
                     if signals_processed is not None
                     else None,

@@ -1,6 +1,25 @@
 # Changelog
 
-## Unreleased
+## 0.5.0 — 2026-12-16
+
+### Changed
+
+- **Outcome attribution is checked over time.** Claims may state their measured window as
+  `measurement.period_start` and `measurement.period_end` (end exclusive). The product shares
+  for one outcome may not exceed 100% at any moment, so one outcome claimed over back-to-back
+  periods is now allowed, and the same outcome claimed over overlapping periods is rejected.
+  Claims without a window are compared with every other claim for their outcome, exactly as
+  before, so no existing portfolio changes result.
+- The window must be an ISO 8601 date or a timezone-aware date-time, `period_end` must follow
+  `period_start`, and the window must agree with `financial_model.period_days` within one hour.
+- `scripts/soak-to-claim.py` emits a stable `outcome_id` (`cascade-soak`) and the soak's
+  window, instead of an outcome ID that embedded the period.
+
+### Migration
+
+- Producers that put the period in the outcome ID (for example
+  `inference-cost:<workload>:<period>`) should move to a stable ID plus a window, so VEF can
+  catch overlapping claims.
 
 ### Documentation
 

@@ -11,6 +11,7 @@ from value_evidence.model import (
     evaluate_portfolio,
     normalize_outcome_id,
     portfolio_errors,
+    validate_claim,
 )
 from value_evidence.scorecard import render_markdown
 
@@ -129,3 +130,79 @@ def test_one_currency_and_period_keeps_a_single_total():
     )
     assert portfolio["totals"]["mixed"] is False
     assert portfolio["totals"]["confidence_adjusted_value"] == 17000
+
+
+# --- outcome windows: one outcome may not be claimed twice for the same time -------
+
+
+def windowed(claim_id, start, end, share=1.0, outcome="cluster-ops-hours"):
+    item = claim(
+        id=claim_id,
+        outcome_id=outcome,
+        attribution={"product_share": share, "competing_factors": ["seasonality"]},
+    )
+    if start is not None:
+        item["measurement"]["period_start"] = start
+        item["measurement"]["period_end"] = end
+    return item
+
+
+def test_one_outcome_over_consecutive_periods_is_not_double_counting():
+    """Back-to-back windows share an outcome ID without adding their shares."""
+    claims = [
+        windowed("p.nov", "2026-11-01", "2026-12-01"),
+        windowed("p.dec", "2026-12-01", "2027-01-01"),
+    ]
+    assert portfolio_errors(claims) == []
+
+
+def test_one_outcome_over_overlapping_periods_is_rejected():
+    claims = [
+        windowed("p.nov", "2026-11-01", "2026-12-01"),
+        windowed("p.mid", "2026-11-15T00:00:00Z", "2026-12-15T00:00:00Z"),
+    ]
+    errors = portfolio_errors(claims)
+    assert len(errors) == 1
+    assert "overlapping periods" in errors[0]
+    assert "claims p.mid, p.nov" in errors[0]
+
+
+def test_overlapping_shares_that_fit_within_100_percent_are_allowed():
+    claims = [
+        windowed("a.nov", "2026-11-01", "2026-12-01", share=0.6),
+        windowed("b.nov", "2026-11-10", "2026-11-20", share=0.4),
+    ]
+    assert portfolio_errors(claims) == []
+    claims.append(windowed("c.mid", "2026-11-15", "2026-11-16", share=0.1))
+    assert any("1.10" in e for e in portfolio_errors(claims))
+
+
+def test_a_claim_without_a_window_overlaps_every_period():
+    """Fail closed: an unstated period could be any period."""
+    claims = [
+        windowed("p.nov", "2026-11-01", "2026-12-01"),
+        windowed("p.open", None, None),
+    ]
+    assert any("p.nov, p.open" in e for e in portfolio_errors(claims))
+
+
+@pytest.mark.parametrize(
+    ("start", "end", "message"),
+    [
+        ("2026-11-01", None, "period_end must be an ISO 8601 date"),
+        ("2026-11-01T00:00:00", "2026-11-02", "period_start must be an ISO 8601 date"),
+        ("2026-11-02", "2026-11-01", "must be after"),
+        ("yesterday", "2026-11-01", "period_start must be an ISO 8601 date"),
+    ],
+)
+def test_malformed_windows_are_rejected(start, end, message):
+    item = windowed("p.bad", start, end)
+    assert any(message in e for e in validate_claim(item))
+
+
+def test_window_must_agree_with_period_days():
+    item = windowed("p.day", "2026-11-01T00:00:00Z", "2026-11-02T00:30:00Z")
+    item["financial_model"]["period_days"] = 1
+    assert validate_claim(item) == []  # within the one-hour tolerance
+    item["measurement"]["period_end"] = "2026-11-08T00:00:00Z"
+    assert any("must agree within one hour" in e for e in validate_claim(item))

@@ -56,9 +56,17 @@ Across a portfolio:
 
 - Claim IDs must be unique.
 - Outcome IDs are compared after normalization (case, spacing, `-` and `_` ignored), and the
-  product shares for one outcome cannot exceed 100%. Expired and rejected claims are left out
-  of this check, so a superseded claim does not block its replacement. Keep outcome IDs stable
-  across runs; put run identity in `measurement`.
+  product shares for one outcome cannot exceed 100% **at any moment**. Expired and rejected
+  claims are left out of this check, so a superseded claim does not block its replacement.
+- A claim states the window it measured as `measurement.period_start` (inclusive) and
+  `measurement.period_end` (exclusive): an ISO 8601 date, meaning midnight UTC, or a date-time
+  with a timezone. Claims for one outcome over back-to-back windows do not add up; claims over
+  overlapping windows do. A claim **without** a window could cover any time, so it overlaps
+  every other claim for its outcome. When `financial_model.period_days` is also set, the window
+  must agree with it within one hour.
+- Keep outcome IDs stable across runs and put the period in the window, not the ID. An outcome
+  ID that embeds its period (`incident-reduction:2026-11`) hides overlapping claims from this
+  check.
 - Claims in different currencies or claim periods are never added together. When counted
   claims are mixed, the headline totals are `null` and `totals_by_group` totals each currency
   and period separately.

@@ -46,8 +46,9 @@ red). `synthetic-evaluation-cards-claim.json` shows a claim sourced from evaluat
 1. No financial result without an explicit baseline and counterfactual.
 2. Gross value, attributable value, and confidence-adjusted value remain separate.
 3. Evidence confidence never upgrades itself because the calculated value is large.
-4. Every outcome has a stable ID so multiple products cannot claim 100% of the same value; IDs
-   are compared case- and separator-insensitively.
+4. Every outcome has a stable ID so multiple products, or overlapping periods, cannot claim
+   more than 100% of the same value; IDs are compared case- and separator-insensitively, and
+   claims are compared over their measured windows.
 5. Customer inputs, benchmarks, and product telemetry remain distinguishable.
 6. A historical test result is not current deployment evidence.
 7. Scorecards expose assumptions and missing evidence alongside results.
