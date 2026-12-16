@@ -1,6 +1,7 @@
 # ADR 0002: Calibration of VEF's numbers
 
-Status: **accepted** (2026-12-15, by the repository maintainer). Released in 0.3.0.
+Status: **accepted** (2026-12-15, by the repository maintainer). Released in 0.3.0;
+amended 2026-12-16 in 0.4.0 after the benchmark citations were checked (section 5).
 
 ## Context
 
@@ -25,8 +26,8 @@ Every number below is one of:
 
 - **Policy:** a deliberate rule about evidence that VEF chooses, not a measurement. It is
   justified by argument, not data, and is stated as such.
-- **Cited:** taken from a named external benchmark with a publisher and year. The citation is
-  recorded in the code; it has **not yet been checked** against the source (see resolution 3).
+- **Cited:** taken from a named external benchmark and checked against the source: the
+  publisher, report, year and figure are recorded.
 - **Assumption:** a VEF estimate with no external source. It must be labelled as an assumption
   wherever it is shown.
 - **Unrecorded:** in use with no stated basis. As of this record, no number is unrecorded.
@@ -103,33 +104,48 @@ matters.
 
 | Dimension | Input | Value | Basis as recorded |
 | --- | --- | --- | --- |
-| Infrastructure | `cost_per_kwh` | $0.10 | Cited: US EIA commercial average 2025 |
-| Infrastructure | `pue_factor` | 1.2 | Cited: Uptime Institute global average 2024 |
+| Infrastructure | `cost_per_kwh` | $0.134 | Cited: US EIA, 2025 average retail price, commercial sector, 13.4¢/kWh (was $0.10) |
+| Infrastructure | `pue_factor` | 1.56 | Cited: Uptime Institute Global Data Center Survey 2024, global average 1.56, n=526 (was 1.2) |
 | Infrastructure | `amortization_years` | 3 | Assumption: "typical server refresh cycle" |
-| Human operations | `avg_triage_minutes_per_signal` | 3.0 | Cited: PagerDuty State of Digital Operations 2024 |
+| Human operations | `avg_triage_minutes_per_signal` | 3.0 | Assumption: cited as PagerDuty 2024; figure not found in the report |
 | Human operations | `avg_investigation_minutes_per_signal` | 15.0 | Assumption (unverified citation: Gartner IT operations benchmark) |
 | Human operations | `loaded_hourly_rate_usd` | $85 | Assumption (unverified citation: Gartner 2024, no report named) |
-| Human operations | `human_touch_rate` | 0.30 | Cited, derived: PagerDuty 2024 "~70% of alerts are noise/auto-resolved" |
+| Human operations | `human_touch_rate` | 0.30 | Assumption: the cited PagerDuty 2024 "~70% noise" figure was not found |
 | Incident response | `baseline_mttr_minutes` | 60 | Assumption (unverified citation: DORA State of DevOps, no year) |
 | Knowledge (OKV) | `loaded_hourly_rate_usd` | $85 | Assumption, same as human operations |
 | Knowledge (OKV) | `avg_decision_time_saved_minutes` | 15 | Assumption (unverified citation: McKinsey, no report named) |
-| Knowledge (OKV) | `onboarding_weeks_baseline` | 12 | Cited: SHRM 2024 |
+| Knowledge (OKV) | `onboarding_weeks_baseline` | 12 | Assumption: cited as SHRM 2024; not found. Other sources give 6–12 months for technical roles, so 12 weeks is conservative |
 | Knowledge (OKV) | `onboarding_weeks_reduction_fraction` | 0.25 | Assumption |
 | Knowledge (OKV) | `new_hire_loaded_cost_per_week_usd` | $3,400 | Assumption: $85 × 40 hours |
 | Knowledge (OKV) | `knowledge_loss_per_departure_usd` | $50,000 | Assumption (unverified citation: Deloitte, no report named) |
-| Knowledge (OKV) | `annual_departure_rate` | 0.13 | Cited: Bureau of Labor Statistics 2024 |
+| Knowledge (OKV) | `annual_departure_rate` | 0.13 | Assumption: cited as BLS 2024; BLS quits rates are monthly (2.1–2.4% in 2024, roughly 25–29% a year), so 0.13 is conservative |
 | Knowledge (OKV) | `knowledge_retention_factor` | 0.50 | Assumption |
-| Human cost (HCO) | `reskilling_cost_per_fte_usd` | $24,800 | Cited: SHRM 2024 |
+| Human cost (HCO) | `reskilling_cost_per_fte_usd` | $24,800 | Assumption: cited as SHRM 2024; it is a World Economic Forum reskilling average including degree tuition, found only second-hand. SHRM's own figures are about $3,000 or less |
 | Human cost (HCO) | `transition_months` | 6 | Assumption (unverified citation: McKinsey, no report named) |
 | Human cost (HCO) | `productivity_loss_during_transition` | 0.20 | Assumption (unverified citation: Gallup, no report named) |
-| Human cost (HCO) | `attrition_risk` | 0.15 | Cited: SHRM 2024 |
-| Human cost (HCO) | `replacement_cost_factor` | 0.50 | Cited: SHRM 2024 |
+| Human cost (HCO) | `attrition_risk` | 0.15 | Assumption: cited as SHRM 2024; not found. Closest is a 2018 Mercer general voluntary turnover rate of 15.5% |
+| Human cost (HCO) | `replacement_cost_factor` | 0.50 | Assumption: the entry-level end of SHRM's 50–200% of salary range; may understate cost for senior technical staff |
 | Human cost (HCO) | `amortization_days` | 365 | Policy: annualized to match a budget cycle |
 
-Defaults whose citation names no report or year are labelled in code as "VEF assumption
-(unverified citation: …)", so scorecards show them as assumptions. The remaining "Cited" rows name
-a publisher and year but have not been checked against the source; read them as "cited,
-unchecked" until resolution 3 is done.
+Every default other than the two cited rows is labelled in code as a "VEF assumption", with
+what is known about its citation, so scorecards show it as an assumption.
+
+**Citation check (2026-12-16, amendment in 0.4.0).** The nine defaults then marked "Cited" were
+checked against their sources. None matched as recorded:
+
+- Two sources exist but give different figures: EIA's 2025 commercial electricity price is
+  13.4¢/kWh, not 10¢, and Uptime's 2024 global average PUE is 1.56, not 1.2. Both values were
+  corrected to their sources. This raises the infrastructure value computed from defaults.
+- One was credited to the wrong organisation: the $24,800 reskilling cost is a World Economic
+  Forum figure, not SHRM's.
+- One does not match: BLS publishes monthly quits rates, which imply far more than 13% a year.
+- One is the low end of a range: SHRM's replacement cost is 50–200% of salary by seniority.
+- Four could not be found in the cited source.
+
+Except for the two corrected values, the checked defaults keep their values and are relabelled
+as assumptions. Most of these assumptions are conservative: they understate value or overstate
+human cost. The exception is `replacement_cost_factor`, a cost set at the low end of its range,
+which can overstate net value. The maintainer chose to keep it at 0.50 for now.
 
 The HCO defaults are costs, so a default that is too low overstates net value. They deserve the
 same scrutiny as benefit defaults.
@@ -178,8 +194,10 @@ repository below amber (49) or below green (69 < 80).
   instead of as probabilities, which would need data VEF does not have.
 - Recalibration becomes deliberate and visible: a release note shows when the same evidence
   would be reported differently.
-- Until the remaining citations are checked and an independent reviewer has signed off, VEF
-  should not be offered as a standard for other teams.
+- Most defaults are now plainly VEF assumptions. Products should supply their own inputs rather
+  than rely on them.
+- Until an independent reviewer has signed off, VEF should not be offered as a standard for
+  other teams.
 
 ## Resolutions
 
@@ -190,6 +208,7 @@ The draft of this record left four questions open. The maintainer resolved them 
 2. **Amber limit:** at most 2 gaps, as policy, with hard blockers; an unknown cost is now one.
 3. **Benchmark citations:** untraceable citations relabelled as assumptions now. Each remaining
    citation is to be researched for its report, year and figure, and the result approved by the
-   maintainer; anything that cannot be traced becomes an assumption. **Not yet done.**
+   maintainer; anything that cannot be traced becomes an assumption. **Done 2026-12-16** (section
+   5): two values corrected to their sources, seven relabelled as assumptions.
 4. **Ownership:** the maintainer approves for internal use; an independent reviewer signs off
    before external use.

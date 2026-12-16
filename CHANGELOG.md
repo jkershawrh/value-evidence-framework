@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.4.0 — 2026-12-16
+
+### Changed
+
+- **Two benchmark defaults corrected to their sources** ([ADR 0002](docs/decisions/0002-calibration.md),
+  amended). `cost_per_kwh` is now 0.134 (EIA 2025 commercial average, 13.4¢/kWh; was 0.10) and
+  `pue_factor` is now 1.56 (Uptime Institute 2024 global average; was 1.2). The power part of
+  on-prem infrastructure value computed from these defaults rises by about 74% (1.34 × 1.30);
+  hardware amortization is unchanged. Lines using defaults are never green, so only directional
+  values change.
+  **Migration:** a claim whose infrastructure line relies on these defaults and states
+  `gross_value` must recompute it, or `vef validate` reports a gross-value mismatch. Supplying
+  `cost_per_kwh` and `pue_factor` explicitly keeps a claim independent of future default changes.
+- **Seven defaults relabelled as VEF assumptions** after their citations were checked: triage
+  time, human touch rate, onboarding weeks, departure rate, reskilling cost, attrition risk and
+  replacement cost. Each label says what the check found. Values are unchanged.
+
 ## 0.3.0 — 2026-12-15
 
 ### Changed

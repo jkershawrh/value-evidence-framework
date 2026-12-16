@@ -42,14 +42,23 @@ VALID_DIMENSION_TYPES = frozenset(
 
 DIMENSION_DEFAULTS: dict[str, dict[str, Any]] = {
     "infrastructure_cost_avoided": {
-        "cost_per_kwh": {"value": 0.10, "source": "US EIA commercial average 2025"},
-        "pue_factor": {"value": 1.2, "source": "Uptime Institute global average 2024"},
+        "cost_per_kwh": {
+            "value": 0.134,
+            "source": "US EIA, 2025 average retail price of electricity, commercial sector "
+            "(13.4 cents/kWh)",
+        },
+        "pue_factor": {
+            "value": 1.56,
+            "source": "Uptime Institute Global Data Center Survey 2024, global average "
+            "annual PUE (1.56, n=526)",
+        },
         "amortization_years": {"value": 3, "source": "typical server refresh cycle"},
     },
     "human_operational_cost_avoided": {
         "avg_triage_minutes_per_signal": {
             "value": 3.0,
-            "source": "PagerDuty State of Digital Operations 2024",
+            "source": "VEF assumption (cited as PagerDuty State of Digital Operations 2024; "
+            "figure not found in the report)",
         },
         "avg_investigation_minutes_per_signal": {
             "value": 15.0,
@@ -61,9 +70,9 @@ DIMENSION_DEFAULTS: dict[str, dict[str, Any]] = {
         },
         "human_touch_rate": {
             "value": 0.30,
-            "source": "fraction of alerts that reach a human after existing "
-            "automation (PagerDuty grouping, silence rules, runbooks); "
-            "PagerDuty 2024 reports ~70% of alerts are noise/auto-resolved",
+            "source": "VEF assumption — fraction of alerts that reach a human after existing "
+            "automation (grouping, silence rules, runbooks); the cited PagerDuty 2024 "
+            "'~70% noise' figure was not found in the report",
         },
     },
     "incident_response_value": {
@@ -85,7 +94,8 @@ DIMENSION_DEFAULTS: dict[str, dict[str, Any]] = {
         },
         "onboarding_weeks_baseline": {
             "value": 12.0,
-            "source": "SHRM 2024 — median time to full productivity for technical roles",
+            "source": "VEF assumption (cited as SHRM 2024; figure not found, and other "
+            "sources give 6-12 months for technical roles, so this is conservative)",
         },
         "onboarding_weeks_reduction_fraction": {
             "value": 0.25,
@@ -102,8 +112,8 @@ DIMENSION_DEFAULTS: dict[str, dict[str, Any]] = {
         },
         "annual_departure_rate": {
             "value": 0.13,
-            "source": "Bureau of Labor Statistics 2024 — professional/technical "
-            "voluntary turnover rate",
+            "source": "VEF assumption (cited as BLS 2024; BLS JOLTS quits rates are monthly, "
+            "2.1-2.4% in 2024, roughly 25-29% a year, so this is conservative)",
         },
         "knowledge_retention_factor": {
             "value": 0.50,
@@ -114,7 +124,8 @@ DIMENSION_DEFAULTS: dict[str, dict[str, Any]] = {
     "human_cost_of_ownership": {
         "reskilling_cost_per_fte_usd": {
             "value": 24800.0,
-            "source": "SHRM 2024 average training expenditure per displaced employee",
+            "source": "VEF assumption (cited as SHRM 2024; the figure is a World Economic "
+            "Forum reskilling average including degree tuition, found only second-hand)",
         },
         "transition_months": {
             "value": 6.0,
@@ -128,12 +139,13 @@ DIMENSION_DEFAULTS: dict[str, dict[str, Any]] = {
         },
         "attrition_risk": {
             "value": 0.15,
-            "source": "SHRM 2024 — 15% voluntary attrition during major role changes",
+            "source": "VEF assumption (cited as SHRM 2024; not found; closest is a 2018 Mercer "
+            "general voluntary turnover rate of 15.5%)",
         },
         "replacement_cost_factor": {
             "value": 0.50,
-            "source": "SHRM 2024 — average cost-to-replace at 50% of annual salary "
-            "for technical roles",
+            "source": "VEF assumption — the entry-level end of SHRM's 50-200% of salary "
+            "replacement-cost range; may understate cost for senior technical staff",
         },
         "amortization_days": {
             "value": 365,

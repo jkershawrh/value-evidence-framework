@@ -40,8 +40,8 @@ def test_default_values_are_pinned():
         for name, spec in inputs.items()
     }
     assert values == {
-        ("infrastructure_cost_avoided", "cost_per_kwh"): 0.10,
-        ("infrastructure_cost_avoided", "pue_factor"): 1.2,
+        ("infrastructure_cost_avoided", "cost_per_kwh"): 0.134,
+        ("infrastructure_cost_avoided", "pue_factor"): 1.56,
         ("infrastructure_cost_avoided", "amortization_years"): 3,
         ("human_operational_cost_avoided", "avg_triage_minutes_per_signal"): 3.0,
         ("human_operational_cost_avoided", "avg_investigation_minutes_per_signal"): 15.0,
@@ -69,3 +69,17 @@ def test_every_default_states_a_basis():
     for inputs in DIMENSION_DEFAULTS.values():
         for spec in inputs.values():
             assert spec["source"].strip()
+
+
+def test_only_checked_citations_are_presented_as_sources():
+    """ADR 0002 amendment: every default except the two checked ones is a labelled assumption."""
+    cited = {
+        (dimension, name)
+        for dimension, inputs in DIMENSION_DEFAULTS.items()
+        for name, spec in inputs.items()
+        if not spec["source"].startswith(("VEF assumption", "annualized", "typical"))
+    }
+    assert cited == {
+        ("infrastructure_cost_avoided", "cost_per_kwh"),
+        ("infrastructure_cost_avoided", "pue_factor"),
+    }

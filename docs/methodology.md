@@ -104,7 +104,7 @@ a line computed with any default is reported as `industry_benchmark`, whatever b
 
 **Human operational cost avoided.** Engineer time not spent triaging, investigating, and acting
 on signals. This is often the largest real-world cost for operational products. Defaults to
-industry benchmarks for triage time (3 min), investigation time (15 min), and blended SRE
+VEF assumptions for triage time (3 min), investigation time (15 min), and blended SRE
 hourly rate ($85/hr).
 
 **Incident response value.** Value of faster incident detection and response. Captures MTTR
@@ -146,8 +146,8 @@ there is a real transition cost: reskilling the affected people, productivity lo
 transition, and the risk that displaced workers leave before knowledge transfers. HCO forces
 this conversation to happen at claim time, not after the fact.
 
-Inputs: fractional FTE displaced, loaded annual cost per FTE. Defaults from SHRM 2024 and
-McKinsey workforce research cover reskilling cost ($24,800/FTE), transition duration (6 months),
+Inputs: fractional FTE displaced, loaded annual cost per FTE. Defaults, all VEF assumptions
+whose cited sources could not be confirmed (see ADR 0002), cover reskilling cost ($24,800/FTE), transition duration (6 months),
 productivity loss during transition (20%), attrition risk (15%), and replacement cost (50% of
 annual salary). The total transition investment is amortized over 365 days (by default) and
 scaled to the claim period so it is comparable to the value dimensions.
@@ -171,9 +171,9 @@ grounded in measurement versus assumption.
 
 ### Auditable defaults
 
-Every default value records its basis: a traceable citation (e.g. "PagerDuty State of Digital
-Operations 2024") or, where no report or year can be traced, a label beginning "VEF assumption"
-(e.g. the 15-minute investigation time, whose Gartner citation names no report). See
+Every default value records its basis: a citation checked against its source (e.g. the EIA
+2025 commercial electricity price) or a label beginning "VEF assumption" that says what is known
+about the figure (e.g. the 15-minute investigation time, whose Gartner citation names no report). See
 [ADR 0002](decisions/0002-calibration.md). When a product omits an optional input and the framework
 applies a default, the value and its source are recorded in the line's `applied_defaults`, the
 stated basis is kept as `stated_evidence_basis`, and the Red Hat scorecard lists every default.
