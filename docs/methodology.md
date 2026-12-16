@@ -44,6 +44,10 @@ A green claim requires high-confidence evidence, a matched or stronger counterfa
 customer-validated financial inputs, reproducibility, and recorded competing factors. Amber is
 directional with limited gaps. Red means the value hypothesis is useful but not decision-grade.
 
+The confidence factors, rating limits, evidence caps and benchmark defaults behind this rubric,
+and the basis for each, are listed in
+[ADR 0002: Calibration of VEF's numbers](decisions/0002-calibration.md).
+
 Only an accepted, value-eligible claim is decision-grade. It alone can be green and it alone is
 counted in portfolio totals; other claims are directional and reported separately, and expired
 or rejected claims are always red and excluded. A claim also stays out of green while its
