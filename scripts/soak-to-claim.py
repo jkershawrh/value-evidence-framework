@@ -10,6 +10,15 @@ Usage:
 Reads the two JSON snapshots produced by soak-collect.sh and builds a
 VEF claim with observed data wherever possible, falling back to the
 pilot estimates for dimensions that need manual input.
+
+The output always conforms to vef.claim.v1alpha2. The contract has no way to
+say "unknown", so a missing input takes the contract's most conservative value
+(gross 0, product_share 0, realization_cost 0, counterfactual "assertion") and
+is listed in the claim's ``_unknowns``. Any unknown also keeps confidence at
+"unverified", so these placeholders contribute nothing to confidence-adjusted
+value. The script never marks a claim value-eligible: acceptance is a human
+review step, so a draft is at most a "candidate" ready for that review.
+Invalid operator inputs stop the script with the contract errors.
 """
 
 from __future__ import annotations
@@ -20,6 +29,9 @@ import sys
 from datetime import UTC, datetime
 from pathlib import Path
 
+from value_evidence.contract import validate_claim_contract
+from value_evidence.dimensions import evaluate_dimensions, validate_dimensions
+from value_evidence.model import METHOD_STRENGTH
 from value_evidence.usage_cost import bounded_usage_delta, estimated_avoided_token_cost_usd
 
 
@@ -305,16 +317,57 @@ def build_claim(start: dict, end: dict) -> dict:
     )
     drops = {field: mapping_delta(start_stats, end_stats, field) for field in drop_fields}
     ai_work_complete = usage["usage_complete"] and all(value == 0 for value in drops.values())
-    counterfactual_method = cost_inputs.get("counterfactual_method", "unmeasured")
+    method_supplied = cost_inputs.get("counterfactual_method")
+    counterfactual_method = method_supplied if method_supplied is not None else "assertion"
     customer_validated = cost_inputs.get("customer_validated") is True
-    value_eligible = (
-        avoided_cost is not None
-        and dangerous_misses == 0
-        and ai_work_complete
-        and counterfactual_method != "unmeasured"
-        and customer_validated
-        and realization_cost is not None
+    product_share = cost_inputs.get("product_share")
+    period_days = round(hours / 24, 4) if hours else None
+
+    dimension_errors = validate_dimensions(dimensions, period_days)
+    if dimension_errors:
+        raise ValueError("invalid value dimensions: " + "; ".join(dimension_errors))
+    gross_value = (
+        round(
+            sum(
+                d["value_usd"]
+                for d in evaluate_dimensions(dimensions, period_days)
+                if not d.get("is_cost")
+            ),
+            2,
+        )
+        if dimensions
+        else None
     )
+
+    unknowns = []
+    if gross_value is None:
+        unknowns.append("financial_model.gross_value: no priced value dimensions; recorded as 0")
+    if product_share is None:
+        unknowns.append("attribution.product_share: not supplied in cost_inputs; recorded as 0")
+    if realization_cost is None:
+        unknowns.append(
+            "realization_cost: engineering effort or other realization cost is incomplete; "
+            "recorded as 0"
+        )
+    if method_supplied is None:
+        unknowns.append(
+            "counterfactual.method: no comparison was measured; recorded as 'assertion'"
+        )
+
+    unmet = []
+    if avoided_cost is None:
+        unmet.append("AI usage is not completely measured and priced")
+    if dangerous_misses != 0:
+        unmet.append("dangerous misses are not measured as zero")
+    if not ai_work_complete:
+        unmet.append("AI work was dropped or usage is incomplete")
+    if METHOD_STRENGTH.get(counterfactual_method, -1) < METHOD_STRENGTH["historical_baseline"]:
+        unmet.append("counterfactual is weaker than an observed historical baseline")
+    if not customer_validated:
+        unmet.append("financial inputs are not customer-validated")
+    if unknowns:
+        unmet.append(f"{len(unknowns)} value(s) are unknown (see _unknowns)")
+    ready_for_review = not unmet
 
     period = (
         f"soak-{hours:.0f}h-{ts_start}-to-{ts_end}"
@@ -369,6 +422,7 @@ def build_claim(start: dict, end: dict) -> dict:
                 "id": "cascade.full-business-impact",
                 "product": "cascade-compression",
                 "outcome_id": f"rhpds-via-infra01-soak:{period}",
+                "schema_version": "vef.claim.v1alpha2",
                 "value_type": "cost_avoidance"
                 if avoided_cost is not None
                 else "operational_efficiency",
@@ -387,7 +441,7 @@ def build_claim(start: dict, end: dict) -> dict:
                     "matched_workload": cost_inputs.get("matched_workload") is True,
                 },
                 "attribution": {
-                    "product_share": cost_inputs.get("product_share"),
+                    "product_share": product_share if product_share is not None else 0,
                     "competing_factors": [
                         "workload_mix",
                         "model_routing",
@@ -396,9 +450,9 @@ def build_claim(start: dict, end: dict) -> dict:
                     ],
                 },
                 "financial_model": {
-                    "gross_value": avoided_cost if avoided_cost is not None else "UNKNOWN",
+                    "gross_value": gross_value if gross_value is not None else 0,
                     "currency": "USD",
-                    "period_days": round(hours / 24, 4) if hours else None,
+                    "period_days": period_days,
                     "customer_validated": customer_validated,
                     "value_dimensions": dimensions,
                     "engineering_effort": engineering_effort,
@@ -406,7 +460,7 @@ def build_claim(start: dict, end: dict) -> dict:
                     "recurring_engineering_cost_usd": recurring_cost,
                 },
                 "evidence": {
-                    "confidence": "medium" if value_eligible else "unverified",
+                    "confidence": "medium" if ready_for_review else "unverified",
                     "sources": [
                         "bounded_aggregate_snapshots",
                         "aggregate_ai_usage_ledger",
@@ -419,13 +473,26 @@ def build_claim(start: dict, end: dict) -> dict:
                     "shadow_validation_coverage": cost_inputs.get("shadow_validation_coverage"),
                     "sc_agreement_rate": sc_metrics["agreement_rate"],
                     "false_suppression_rate": false_supp["false_suppression_rate"],
-                    "value_eligible": value_eligible,
+                    "validation_state": "candidate" if ready_for_review else "hypothesis",
+                    "value_eligible": False,
+                    "review_readiness": {
+                        "ready_for_review": ready_for_review,
+                        "unmet": unmet,
+                        "note": (
+                            "Machine-derived draft. value_eligible requires human acceptance, "
+                            "structured sources and validation_state 'accepted'."
+                        ),
+                    },
                 },
-                "realization_cost": realization_cost,
+                "realization_cost": realization_cost if realization_cost is not None else 0,
+                "_unknowns": unknowns,
             }
         ],
     }
 
+    errors = validate_claim_contract(claim["claims"][0])
+    if errors:
+        raise ValueError("soak inputs produce an invalid claim: " + "; ".join(errors))
     return claim
 
 
@@ -447,7 +514,11 @@ def main():
     if end.get("phase") != "end":
         print(f"WARNING: end file phase is '{end.get('phase')}', expected 'end'", file=sys.stderr)
 
-    claim = build_claim(start, end)
+    try:
+        claim = build_claim(start, end)
+    except ValueError as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        sys.exit(1)
 
     print(file=sys.stderr)
     meta = claim["_soak_metadata"]
@@ -498,12 +569,17 @@ def main():
             file=sys.stderr,
         )
     print(file=sys.stderr)
-    gross = claim["claims"][0]["financial_model"]["gross_value"]
-    print(f"Financial value: {gross}", file=sys.stderr)
-    if gross == "UNKNOWN":
-        print(
-            "Add bounded usage, named pricing, counterfactual, and effort inputs.", file=sys.stderr
-        )
+    item = claim["claims"][0]
+    readiness = item["evidence"]["review_readiness"]
+    print(f"Gross value: {item['financial_model']['gross_value']}", file=sys.stderr)
+    for unknown in item["_unknowns"]:
+        print(f"  unknown: {unknown}", file=sys.stderr)
+    if readiness["ready_for_review"]:
+        print("Ready for human review (candidate; not value-eligible).", file=sys.stderr)
+    else:
+        print("Not ready for review:", file=sys.stderr)
+        for reason in readiness["unmet"]:
+            print(f"  - {reason}", file=sys.stderr)
 
     output = json.dumps(claim, indent=2) + "\n"
     if args.output:
