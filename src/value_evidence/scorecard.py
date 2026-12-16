@@ -26,14 +26,18 @@ def _render_dimensions(dims: list[dict[str, Any]], audience: str) -> list[str]:
         value = dim.get("value_usd", 0)
         line = f"- {label}: **${value:,.2f}**"
         if audience == "red-hat":
-            line += f" (confidence: {conf}, basis: {basis}, source: {dim.get('source', '—')})"
+            effective = dim.get("effective_confidence", conf)
+            line += (
+                f" (confidence: {conf}, applied: {effective}, basis: {basis}, "
+                f"period: {dim.get('period_basis', '—')}, source: {dim.get('source', '—')})"
+            )
         else:
             line += f" ({basis})"
         lines.append(line)
 
     if cost_dims:
         lines.append("")
-        lines.append("Cost dimensions (subtracted from gross value):")
+        lines.append("Cost dimensions (subtracted in full; never attributed or discounted):")
         for dim in cost_dims:
             label = _DIMENSION_LABELS.get(dim["dimension"], dim["dimension"])
             basis = dim.get("evidence_basis", "unknown")
@@ -41,7 +45,10 @@ def _render_dimensions(dims: list[dict[str, Any]], audience: str) -> list[str]:
             value = dim.get("value_usd", 0)
             line = f"- {label}: **−${value:,.2f}**"
             if audience == "red-hat":
-                line += f" (confidence: {conf}, basis: {basis}, source: {dim.get('source', '—')})"
+                line += (
+                    f" (confidence: {conf}, basis: {basis}, "
+                    f"period: {dim.get('period_basis', '—')}, source: {dim.get('source', '—')})"
+                )
             else:
                 line += f" ({basis})"
             lines.append(line)
@@ -71,15 +78,16 @@ def render_markdown(portfolio: dict[str, Any], audience: str) -> str:
         "",
         f"- Confidence-adjusted value: ${total['confidence_adjusted_value']:,.2f}",
         f"- Cost to realize: ${total['realization_cost']:,.2f}",
+    ]
+    if total.get("dimension_cost"):
+        lines.append(f"- Human cost of ownership: ${total['dimension_cost']:,.2f}")
+    lines += [
         f"- Net confidence-adjusted value: ${total['net_value']:,.2f}",
         "",
     ]
     if audience == "red-hat":
-        leverage = (
-            total["confidence_adjusted_value"] / total["realization_cost"]
-            if total["realization_cost"]
-            else None
-        )
+        total_cost = total["realization_cost"] + total.get("dimension_cost", 0)
+        leverage = total["confidence_adjusted_value"] / total_cost if total_cost else None
         lines += [
             f"- Portfolio value leverage: {leverage:.2f}x"
             if leverage is not None
@@ -91,6 +99,11 @@ def render_markdown(portfolio: dict[str, Any], audience: str) -> str:
         lines += [
             f"### {claim['product']}: {claim['id']} — {claim['rating'].upper()}",
             "",
+            *(
+                [f"Claim period: {claim['period_days']:g} day(s).", ""]
+                if claim.get("period_days")
+                else []
+            ),
             (
                 f"Attributable value: **${claim['attributable_value']:,.2f}**; "
                 f"confidence-adjusted: **${claim['confidence_adjusted_value']:,.2f}**."

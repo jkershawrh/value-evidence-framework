@@ -126,6 +126,8 @@ def test_claim_with_dimensions_includes_breakdown():
             "evidence_basis": "estimated",
         },
     ]
+    # 47.00 inference + 470 signals x 0.30 touch rate x 18 min x $85/h = 3,595.50
+    c["financial_model"]["gross_value"] = 3642.5
     errors = validate_claim(c)
     assert errors == []
     result = evaluate_claim(c)
@@ -162,5 +164,6 @@ def test_portfolio_with_dimensions():
             "evidence_basis": "observed",
         },
     ]
+    c["financial_model"]["gross_value"] = 500.0
     portfolio = evaluate_portfolio([c])
     assert portfolio["claims"][0]["value_dimensions"][0]["value_usd"] == 500.0

@@ -462,7 +462,7 @@ class TestHumanCostOfOwnership:
                 },
             ),
         ]
-        results = evaluate_dimensions(dims)
+        results = evaluate_dimensions(dims, period_days=1)
         assert len(results) == 2
         assert "is_cost" not in results[0]
         assert results[1]["is_cost"] is True

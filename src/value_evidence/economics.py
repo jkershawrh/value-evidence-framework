@@ -39,7 +39,9 @@ def validate_business_economics(economics: dict[str, Any]) -> list[str]:
         return errors
 
     if has_dimensions:
-        errors.extend(validate_dimensions(economics["value_dimensions"]))
+        errors.extend(
+            validate_dimensions(economics["value_dimensions"], economics.get("period_days"))
+        )
 
     if has_flat:
         _require_non_negative(economics, "model_call_cost_usd", errors)
@@ -70,12 +72,17 @@ def build_financial_model(
     *,
     calls_avoided: int = 0,
     observed_cost_difference_usd: float | None = None,
-) -> dict[str, Any]:
+) -> tuple[dict[str, Any], float]:
     """Build the ``financial_model`` portion of a VEF claim from economics input.
 
-    When ``value_dimensions`` are provided, gross_value is the sum of all
-    dimension values. When only flat inputs are present, the legacy
-    inference-only path is used.
+    When ``value_dimensions`` are provided, gross_value is the sum of the value
+    (benefit) dimensions for the claim period (``economics["period_days"]``).
+    Cost dimensions such as human_cost_of_ownership stay in ``value_dimensions``
+    and are subtracted by the kernel as undiscounted costs, never netted into
+    gross value. When only flat inputs are present, the legacy inference-only
+    path is used.
+
+    Returns ``(financial_model, realization_cost)``.
 
     Parameters
     ----------
@@ -91,11 +98,10 @@ def build_financial_model(
     dimensions = economics.get("value_dimensions")
     customer_validated = economics.get("customer_validated", False)
 
+    period_days = economics.get("period_days")
     if dimensions:
-        evaluated = evaluate_dimensions(dimensions)
-        value_total = sum(d["value_usd"] for d in evaluated if not d.get("is_cost"))
-        cost_total = sum(d["value_usd"] for d in evaluated if d.get("is_cost"))
-        gross_value = round(max(0.0, value_total - cost_total), 2)
+        evaluated = evaluate_dimensions(dimensions, period_days)
+        gross_value = round(sum(d["value_usd"] for d in evaluated if not d.get("is_cost")), 2)
     else:
         cost_per_call = float(economics.get("model_call_cost_usd", 0))
         if observed_cost_difference_usd is not None:
@@ -145,6 +151,9 @@ def build_financial_model(
         "initial_engineering_cost_usd": round(initial_cost, 2),
         "recurring_engineering_cost_usd": round(recurring_cost, 2),
     }
+
+    if period_days is not None:
+        model["period_days"] = period_days
 
     if not dimensions:
         model["model_call_cost_usd"] = float(economics.get("model_call_cost_usd", 0))

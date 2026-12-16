@@ -11,10 +11,18 @@ Dimension types:
   - human_operational_cost_avoided
   - incident_response_value
   - downstream_business_impact
+  - organizational_knowledge_value
+  - human_cost_of_ownership (a cost)
+
+Time basis: some calculations are naturally per claim window (counts observed in
+the window), others are annual or daily rates. ``calculate`` returns each
+dimension's natural basis; ``evaluate_dimensions`` scales every dimension to the
+claim period (``financial_model.period_days``) so lines can be summed safely.
 """
 
 from __future__ import annotations
 
+import math
 from abc import ABC, abstractmethod
 from typing import Any
 
@@ -149,6 +157,18 @@ class ValueDimension(ABC):
     @abstractmethod
     def calculate(inputs: dict[str, Any]) -> float: ...
 
+    @classmethod
+    def needs_period(cls, inputs: dict[str, Any]) -> bool:
+        """Whether this dimension's value is a rate that must be scaled to the claim period."""
+        return False
+
+    @classmethod
+    def calculate_for_period(
+        cls, inputs: dict[str, Any], period_days: float | None
+    ) -> tuple[float, str]:
+        """Return (value for the claim period, how the period was applied)."""
+        return cls.calculate(inputs), "counted over the claim window"
+
 
 def _require_positive(inputs: dict, key: str, errors: list[str]) -> None:
     val = inputs.get(key)
@@ -205,7 +225,6 @@ class InfrastructureCostAvoided(ValueDimension):
 
     @staticmethod
     def calculate(inputs: dict[str, Any]) -> float:
-        defaults = DIMENSION_DEFAULTS["infrastructure_cost_avoided"]
         mode = inputs.get("mode", "on_prem")
 
         if mode == "cloud":
@@ -213,6 +232,12 @@ class InfrastructureCostAvoided(ValueDimension):
             rate = float(inputs.get("cloud_cost_per_1k_input_tokens_usd", 0))
             return round(tokens * rate / 1000, 2)
 
+        return round(InfrastructureCostAvoided._annual(inputs), 2)
+
+    @staticmethod
+    def _annual(inputs: dict[str, Any]) -> float:
+        """On-prem amortized cost per year (capex over the amortization horizon plus power)."""
+        defaults = DIMENSION_DEFAULTS["infrastructure_cost_avoided"]
         units = float(inputs.get("units_avoided", 0))
         hw_cost = float(inputs.get("hardware_cost_per_unit_usd", 0))
         power_w = float(inputs.get("power_watts", 0))
@@ -228,8 +253,23 @@ class InfrastructureCostAvoided(ValueDimension):
         capex = units * hw_cost
         annual_power = units * power_w * 8760 * kwh_cost * pue / 1000
         total = capex + annual_power * years
-        amortized = total / years if years else 0.0
-        return round(amortized, 2)
+        return total / years if years else 0.0
+
+    @classmethod
+    def needs_period(cls, inputs: dict[str, Any]) -> bool:
+        return inputs.get("mode", "on_prem") == "on_prem"
+
+    @classmethod
+    def calculate_for_period(
+        cls, inputs: dict[str, Any], period_days: float | None
+    ) -> tuple[float, str]:
+        if not cls.needs_period(inputs):
+            return cls.calculate(inputs), "tokens avoided over the claim window"
+        defaults = DIMENSION_DEFAULTS["infrastructure_cost_avoided"]
+        years = float(inputs.get("amortization_years", defaults["amortization_years"]["value"]))
+        days = min(float(period_days), years * 365)
+        value = cls._annual(inputs) * days / 365
+        return round(value, 2), f"annual amortized cost x {days:g}/365 days"
 
 
 class HumanOperationalCostAvoided(ValueDimension):
@@ -410,8 +450,32 @@ class OrganizationalKnowledgeValue(ValueDimension):
 
     @staticmethod
     def calculate(inputs: dict[str, Any]) -> float:
+        window, daily = OrganizationalKnowledgeValue._paths(inputs)
+        return round(window + daily, 2)
+
+    @classmethod
+    def needs_period(cls, inputs: dict[str, Any]) -> bool:
+        return bool(inputs.get("new_hires_per_year") or inputs.get("knowledge_consumers"))
+
+    @classmethod
+    def calculate_for_period(
+        cls, inputs: dict[str, Any], period_days: float | None
+    ) -> tuple[float, str]:
+        window, daily = cls._paths(inputs)
+        if not cls.needs_period(inputs):
+            return round(window, 2), "decisions counted over the claim window"
+        days = float(period_days)
+        return (
+            round(window + daily * days, 2),
+            f"decisions over the claim window; onboarding and retention daily x {days:g} days",
+        )
+
+    @staticmethod
+    def _paths(inputs: dict[str, Any]) -> tuple[float, float]:
+        """Return (decision value for the window, onboarding + retention value per day)."""
         defaults = DIMENSION_DEFAULTS["organizational_knowledge_value"]
         total = 0.0
+        daily = 0.0
 
         decisions = float(inputs.get("decisions_informed_per_period", 0))
         if decisions:
@@ -434,7 +498,7 @@ class OrganizationalKnowledgeValue(ValueDimension):
             )
             reduction = float(inputs.get("onboarding_weeks_reduction", baseline_weeks * 0.25))
             weekly_cost = float(inputs.get("new_hire_loaded_cost_per_week_usd", 85.0 * 40))
-            total += new_hires * reduction * weekly_cost / 365
+            daily += new_hires * reduction * weekly_cost / 365
 
         consumers = float(inputs.get("knowledge_consumers", 0))
         if consumers:
@@ -452,9 +516,9 @@ class OrganizationalKnowledgeValue(ValueDimension):
             )
             retention = float(inputs.get("knowledge_retention_factor", 0.50))
             departures_per_day = consumers * departure_rate / 365
-            total += departures_per_day * loss_per_departure * retention
+            daily += departures_per_day * loss_per_departure * retention
 
-        return round(total, 2)
+        return total, daily
 
 
 class HumanCostOfOwnership(ValueDimension):
@@ -500,6 +564,24 @@ class HumanCostOfOwnership(ValueDimension):
 
     @staticmethod
     def calculate(inputs: dict[str, Any]) -> float:
+        return round(HumanCostOfOwnership._daily(inputs)[0], 2)
+
+    @classmethod
+    def needs_period(cls, inputs: dict[str, Any]) -> bool:
+        return True
+
+    @classmethod
+    def calculate_for_period(
+        cls, inputs: dict[str, Any], period_days: float | None
+    ) -> tuple[float, str]:
+        daily, amort_days = cls._daily(inputs)
+        days = min(float(period_days), amort_days) if amort_days else 0.0
+        note = f"transition cost amortized over {amort_days:g} days x {days:g} days"
+        return round(daily * days, 2), note
+
+    @staticmethod
+    def _daily(inputs: dict[str, Any]) -> tuple[float, float]:
+        """Return (amortized transition cost per day, amortization days)."""
         defaults = DIMENSION_DEFAULTS["human_cost_of_ownership"]
         fte = float(inputs.get("fte_displaced", 0))
         annual_cost = float(inputs.get("annual_loaded_cost_per_fte_usd", 0))
@@ -546,7 +628,7 @@ class HumanCostOfOwnership(ValueDimension):
 
         total_transition = reskilling_total + productivity_loss_total + attrition_total
         daily = total_transition / amort_days if amort_days else 0.0
-        return round(daily, 2)
+        return daily, amort_days
 
     @staticmethod
     def displacement_ratio(inputs: dict[str, Any]) -> float | None:
@@ -585,17 +667,44 @@ def calculate_dimension(data: dict[str, Any]) -> float:
     return cls.calculate(data["inputs"])
 
 
-def validate_dimensions(dimensions: list[dict[str, Any]]) -> list[str]:
-    """Validate an entire value_dimensions array."""
+def valid_period_days(value: Any) -> bool:
+    """A claim period is a positive, finite number of days."""
+    return (
+        isinstance(value, (int, float))
+        and not isinstance(value, bool)
+        and math.isfinite(value)
+        and value > 0
+    )
+
+
+def validate_dimensions(dimensions: list[dict[str, Any]], period_days: Any = None) -> list[str]:
+    """Validate an entire value_dimensions array.
+
+    Dimensions whose value is an annual or daily rate need ``period_days`` (the
+    claim period) so they are not summed with window counts on a different basis.
+    """
     errors: list[str] = []
     if not isinstance(dimensions, list):
         return ["value_dimensions must be a list"]
+    if period_days is not None and not valid_period_days(period_days):
+        errors.append("financial_model.period_days must be a positive number of days")
     for i, dim in enumerate(dimensions):
         if not isinstance(dim, dict):
             errors.append(f"value_dimensions[{i}]: dimension must be an object")
             continue
-        for err in validate_dimension(dim):
-            errors.append(f"value_dimensions[{i}]: {err}")
+        dim_errors = validate_dimension(dim)
+        cls = DIMENSION_REGISTRY.get(dim.get("dimension"))  # type: ignore[arg-type]
+        if (
+            not dim_errors
+            and cls is not None
+            and period_days is None
+            and cls.needs_period(dim["inputs"])
+        ):
+            dim_errors.append(
+                f"{dim['dimension']} is an annual or daily rate; set "
+                "financial_model.period_days to scale it to the claim period"
+            )
+        errors.extend(f"value_dimensions[{i}]: {err}" for err in dim_errors)
     return errors
 
 
@@ -605,14 +714,22 @@ def is_cost_dimension(dim_type: str) -> bool:
     return cls.is_cost if cls else False
 
 
-def evaluate_dimensions(dimensions: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Calculate value for each dimension and return enriched dicts."""
+def evaluate_dimensions(
+    dimensions: list[dict[str, Any]], period_days: float | None = None
+) -> list[dict[str, Any]]:
+    """Calculate each dimension's value for the claim period and return enriched dicts."""
     results: list[dict[str, Any]] = []
     for dim in dimensions:
-        value = calculate_dimension(dim)
+        cls = DIMENSION_REGISTRY[dim["dimension"]]
+        if cls.needs_period(dim["inputs"]) and not valid_period_days(period_days):
+            raise ValueError(
+                f"{dim['dimension']} needs a positive period_days to scale it to the claim period"
+            )
+        value, period_basis = cls.calculate_for_period(dim["inputs"], period_days)
         entry: dict[str, Any] = {
             "dimension": dim["dimension"],
             "value_usd": value,
+            "period_basis": period_basis,
             "inputs": dim["inputs"],
             "source": dim["source"],
             "confidence": dim["confidence"],

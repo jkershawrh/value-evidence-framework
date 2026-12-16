@@ -398,6 +398,7 @@ def build_claim(start: dict, end: dict) -> dict:
                 "financial_model": {
                     "gross_value": avoided_cost if avoided_cost is not None else "UNKNOWN",
                     "currency": "USD",
+                    "period_days": round(hours / 24, 4) if hours else None,
                     "customer_validated": customer_validated,
                     "value_dimensions": dimensions,
                     "engineering_effort": engineering_effort,

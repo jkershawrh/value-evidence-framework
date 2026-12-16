@@ -14,6 +14,9 @@ CONFIDENCE_FACTORS = {
     "medium": Decimal("0.60"),
     "high": Decimal("0.85"),
 }
+CONFIDENCE_ORDER = ("unverified", "low", "medium", "high")
+# Dimension values are rounded to cents, so allow one cent of rounding drift.
+GROSS_TOLERANCE = Decimal("0.01")
 METHOD_STRENGTH = {
     "assertion": 0,
     "expert_estimate": 1,
@@ -109,8 +112,35 @@ def validate_claim(claim: dict[str, Any]) -> list[str]:
             errors.append(f"{prefix} hours and rate must be non-negative")
     dims = claim["financial_model"].get("value_dimensions")
     if dims is not None:
-        errors.extend(validate_dimensions(dims))
+        period = claim["financial_model"].get("period_days")
+        dim_errors = validate_dimensions(dims, period)
+        errors.extend(dim_errors)
+        gross = _number(claim["financial_model"].get("gross_value"))
+        # An empty list means "no dimensions", exactly as evaluate_claim treats it.
+        if dims and not dim_errors and gross is not None:
+            expected = _benefit_total(evaluate_dimensions(dims, period))
+            if abs(gross - expected) > GROSS_TOLERANCE:
+                errors.append(
+                    f"financial_model.gross_value ({gross}) must equal the sum of the "
+                    f"value dimensions for the claim period ({expected}); cost dimensions "
+                    "such as human_cost_of_ownership are not netted into gross value"
+                )
     return errors
+
+
+def _benefit_total(evaluated: list[dict[str, Any]]) -> Decimal:
+    return sum(
+        (Decimal(str(d["value_usd"])) for d in evaluated if not d.get("is_cost")), Decimal(0)
+    )
+
+
+def _cost_total(evaluated: list[dict[str, Any]]) -> Decimal:
+    return sum((Decimal(str(d["value_usd"])) for d in evaluated if d.get("is_cost")), Decimal(0))
+
+
+def _effective_confidence(claim_confidence: str, dimension_confidence: str) -> str:
+    """A dimension can lower confidence below the claim's, never raise it."""
+    return min(claim_confidence, dimension_confidence, key=CONFIDENCE_ORDER.index)
 
 
 def _validate_route_ledger(name: str, ledger: dict[str, Any]) -> list[str]:
@@ -138,7 +168,27 @@ def _validate_route_ledger(name: str, ledger: dict[str, Any]) -> list[str]:
     return errors
 
 
-def _rating(claim: dict[str, Any]) -> tuple[str, list[str]]:
+def _dimension_gaps(evaluated: list[dict[str, Any]]) -> list[str]:
+    """Benchmark or low-confidence value lines keep a claim out of green."""
+    benefits = [d for d in evaluated if not d.get("is_cost") and d["value_usd"] > 0]
+    unobserved = [d["dimension"] for d in benefits if d["evidence_basis"] != "observed"]
+    weak = [d["dimension"] for d in benefits if d["confidence"] in {"unverified", "low"}]
+    gaps = []
+    if unobserved:
+        gaps.append(
+            f"{len(unobserved)} value dimension(s) rest on estimates or benchmarks, "
+            f"not observation: {', '.join(unobserved)}"
+        )
+    if weak:
+        gaps.append(
+            f"{len(weak)} value dimension(s) have confidence below medium: {', '.join(weak)}"
+        )
+    return gaps
+
+
+def _rating(
+    claim: dict[str, Any], evaluated: list[dict[str, Any]] | None = None
+) -> tuple[str, list[str]]:
     gaps: list[str] = []
     method = claim["counterfactual"]["method"]
     confidence = claim["evidence"]["confidence"]
@@ -152,6 +202,7 @@ def _rating(claim: dict[str, Any]) -> tuple[str, list[str]]:
         gaps.append("calculation is not independently reproducible")
     if not claim["attribution"].get("competing_factors"):
         gaps.append("competing explanations are not recorded")
+    gaps.extend(_dimension_gaps(evaluated or []))
     if (
         not gaps
         and METHOD_STRENGTH[method] >= METHOD_STRENGTH["matched_control"]
@@ -164,34 +215,64 @@ def _rating(claim: dict[str, Any]) -> tuple[str, list[str]]:
 
 
 def evaluate_claim(claim: dict[str, Any]) -> dict[str, Any]:
+    """Calculate value layers for one validated claim.
+
+    With value dimensions, each line is confidence-adjusted at the lower of the
+    claim's confidence and its own. Cost dimensions (human cost of ownership) are
+    costs: they are neither attributed nor confidence-discounted, and they are
+    subtracted alongside realization cost.
+    """
     errors = validate_claim(claim)
     if errors:
         raise ValueError("; ".join(errors))
-    gross = Decimal(str(claim["financial_model"]["gross_value"]))
-    share = Decimal(str(claim["attribution"]["product_share"]))
-    factor = CONFIDENCE_FACTORS[claim["evidence"]["confidence"]]
-    attributable = gross * share
-    adjusted = attributable * factor
-    cost = Decimal(str(claim["realization_cost"]))
-    rating, gaps = _rating(claim)
-    baseline = claim["measurement"].get("baseline_route_ledger", {})
-    cascade = claim["measurement"].get("cascade_route_ledger", {})
     financial = claim["financial_model"]
+    gross = Decimal(str(financial["gross_value"]))
+    share = Decimal(str(claim["attribution"]["product_share"]))
+    claim_confidence = claim["evidence"]["confidence"]
+    attributable = gross * share
+    cost = Decimal(str(claim["realization_cost"]))
 
     dims_raw = financial.get("value_dimensions")
-    dims_evaluated = evaluate_dimensions(dims_raw) if dims_raw else None
+    period = financial.get("period_days")
+    dims_evaluated = evaluate_dimensions(dims_raw, period) if dims_raw else None
+    if dims_evaluated:
+        for dim in dims_evaluated:
+            if not dim.get("is_cost"):
+                effective = _effective_confidence(claim_confidence, dim["confidence"])
+                dim["effective_confidence"] = effective
+                dim["confidence_adjusted_value_usd"] = float(
+                    Decimal(str(dim["value_usd"])) * share * CONFIDENCE_FACTORS[effective]
+                )
+        adjusted = sum(
+            (
+                Decimal(str(d["confidence_adjusted_value_usd"]))
+                for d in dims_evaluated
+                if not d.get("is_cost")
+            ),
+            Decimal(0),
+        )
+        dimension_cost = _cost_total(dims_evaluated)
+    else:
+        adjusted = attributable * CONFIDENCE_FACTORS[claim_confidence]
+        dimension_cost = Decimal(0)
+    total_cost = cost + dimension_cost
+    rating, gaps = _rating(claim, dims_evaluated)
+    baseline = claim["measurement"].get("baseline_route_ledger", {})
+    cascade = claim["measurement"].get("cascade_route_ledger", {})
 
     result: dict[str, Any] = {
         "id": claim["id"],
         "product": claim["product"],
         "outcome_id": claim["outcome_id"],
-        "currency": claim["financial_model"].get("currency", "USD"),
+        "currency": financial.get("currency", "USD"),
+        "period_days": period,
         "gross_value": float(gross),
         "attributable_value": float(attributable),
         "confidence_adjusted_value": float(adjusted),
         "realization_cost": float(cost),
-        "net_value": float(adjusted - cost),
-        "value_leverage": float(adjusted / cost) if cost else None,
+        "dimension_cost": float(dimension_cost),
+        "net_value": float(adjusted - total_cost),
+        "value_leverage": float(adjusted / total_cost) if total_cost else None,
         "rating": rating,
         "gaps": gaps,
         "ai_usage": {
@@ -231,6 +312,7 @@ def evaluate_portfolio(claims: list[dict[str, Any]]) -> dict[str, Any]:
                 "attributable_value",
                 "confidence_adjusted_value",
                 "realization_cost",
+                "dimension_cost",
                 "net_value",
             )
         },

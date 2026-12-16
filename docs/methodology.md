@@ -18,7 +18,11 @@ A weak method can guide discovery but cannot produce a green claim.
 - **Gross value:** financial conversion before attribution.
 - **Attributable value:** gross value × product contribution.
 - **Confidence-adjusted value:** attributable value × evidence factor.
-- **Net value:** confidence-adjusted value − fully loaded realization cost.
+- **Net value:** confidence-adjusted value − fully loaded realization cost − cost dimensions
+  (human cost of ownership).
+
+Costs are never attributed or confidence-discounted: weak evidence about value must not make
+the cost of realizing it look smaller.
 
 Confidence factors are conservative defaults, visible in code, and should be calibrated with
 real validation data rather than negotiated per deal.
@@ -55,8 +59,19 @@ a separate, typed, auditable line item.
 
 A claim's `financial_model` may include an optional `value_dimensions` array. Each dimension is
 an independent value contribution with its own inputs, evidence basis, confidence, and source.
-When present, `gross_value` equals the sum of all dimension values. Claims without dimensions
-continue to work exactly as before.
+When present, `gross_value` must equal the sum of the value (benefit) dimensions for the claim
+period, within one cent of rounding; validation fails otherwise. Cost dimensions are not netted
+into gross value. Claims without dimensions continue to work exactly as before.
+
+### Claim period
+
+Dimensions are summed, so they must share one time basis. Some are counted over the claim window
+(inference, human operational cost, incidents, downstream impact, OKV decisions); others are
+rates (on-premises infrastructure is an annual amortized cost; OKV onboarding and retention and
+HCO are daily). A claim whose dimensions include a rate must set `financial_model.period_days`;
+VEF scales each rate to that period (capped at the rate's amortization horizon) and records how
+it did so in each evaluated dimension's `period_basis`. Without `period_days` such a claim fails
+validation instead of silently adding an annual figure to a 24-hour window.
 
 ### Dimension types
 
@@ -110,7 +125,8 @@ OKV also carries portfolio indicators (memories formed, causal links discovered,
 domains) that are not directly costed but provide context for the value claim.
 
 **Human cost of ownership (HCO).** The human price of automation. This is a *cost* dimension —
-it subtracts from gross value rather than adding to it. When a product displaces human work,
+it is subtracted in full from net value, alongside realization cost, and is never attributed or
+confidence-discounted. When a product displaces human work,
 there is a real transition cost: reskilling the affected people, productivity lost during role
 transition, and the risk that displaced workers leave before knowledge transfers. HCO forces
 this conversation to happen at claim time, not after the fact.
@@ -118,20 +134,25 @@ this conversation to happen at claim time, not after the fact.
 Inputs: fractional FTE displaced, loaded annual cost per FTE. Defaults from SHRM 2024 and
 McKinsey workforce research cover reskilling cost ($24,800/FTE), transition duration (6 months),
 productivity loss during transition (20%), attrition risk (15%), and replacement cost (50% of
-annual salary). The total transition investment is amortized over 365 days to produce a
-per-period cost comparable to the value dimensions.
+annual salary). The total transition investment is amortized over 365 days (by default) and
+scaled to the claim period so it is comparable to the value dimensions.
 
 HCO is not a moral judgment — it is an economic externality that most ROI frameworks ignore.
 A product that creates $1,000/day of value but displaces $200/day of human transition cost
-has a true gross value of $800/day. The framework makes this visible, auditable, and
+has $800/day before realization cost, and the $200 is not shrunk by attribution or by weak
+evidence about the $1,000. The framework makes this visible, auditable, and
 impossible to hide.
 
 ### Evidence basis and confidence
 
 Each dimension carries its own `evidence_basis` (observed, estimated, or industry_benchmark) and
-`confidence` (unverified, low, medium, high) independent of the claim-level confidence. The
-scorecard renders these per-dimension so reviewers can see which parts of the value are grounded
-in measurement versus assumption.
+`confidence` (unverified, low, medium, high). A dimension's value is confidence-adjusted at the
+lower of its own confidence and the claim's, so a dimension can lower confidence but never raise
+it; an `unverified` dimension contributes nothing to confidence-adjusted value. Any value
+dimension with a non-zero value that is not `observed`, or whose confidence is below medium, is
+recorded as an evidence gap and keeps the claim out of green. The scorecard renders each
+dimension's stated and applied confidence so reviewers can see which parts of the value are
+grounded in measurement versus assumption.
 
 ### Auditable defaults
 

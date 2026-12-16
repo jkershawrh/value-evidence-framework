@@ -85,8 +85,9 @@
         "competing_factors": ["workload_mix", "model_routing", "unit_cost_assumption", "signal_volume_extrapolation"]
       },
       "financial_model": {
-        "gross_value": 2494.71,
+        "gross_value": 2377.32,
         "currency": "USD",
+        "period_days": 1,
         "customer_validated": false,
         "value_dimensions": [
           {

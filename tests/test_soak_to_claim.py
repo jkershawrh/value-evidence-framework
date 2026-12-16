@@ -93,3 +93,8 @@ def test_explicit_bounded_cost_inputs_enable_calculation_but_not_silent_effort()
     assert claim["financial_model"]["gross_value"] == 0.0014
     assert claim["financial_model"]["initial_engineering_cost_usd"] is None
     assert claim["evidence"]["value_eligible"] is False
+
+
+def test_claim_period_comes_from_the_measured_window():
+    claim = soak.build_claim(snapshot("start", 10, 8, 2, 2), snapshot("end", 20, 16, 4, 4))
+    assert claim["claims"][0]["financial_model"]["period_days"] == 1.0
